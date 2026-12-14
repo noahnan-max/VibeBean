@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VibeBean 2.0 · 交互与视觉体验原型</title>
+<style>
+  :root {
+    --stage-bg: #ECEBE7;
+    --stage-ink: #121214;
+    --stage-muted: #58585E;
+    --stage-line: rgba(18, 18, 20, 0.09);
+
+    --bg-canvas: #F6F6F3;
+    --bg-bezel: #ECEBE6;
+    --bg-card: #FFFFFF;
+    --bg-subtle: #F1F0EC;
+    --line: #E6E5E0;
+    --ink: #121214;
+    --ink-2: #55555B;
+    --ink-3: #8A8A90;
+    --cobalt: #1D4ED8;
+    --cobalt-soft: rgba(29, 78, 216, 0.09);
+    --warn-ink: #9A4A06;
+    --warn-bg: #FEF5E7;
+    --danger-ink: #C81E1E;
+    --danger-bg: #FEF2F2;
+    --done-ink: #0E6B5E;
+    --done-bg: #ECFDF5;
+    --toast-bg: #141417;
+    --toast-ink: #F6F6F3;
+    --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  [data-theme="dark"] {
+    --stage-bg: #070709;
+    --stage-ink: #F4F4F5;
+    --stage-muted: #9898A0;
+    --stage-line: rgba(255, 255, 255, 0.09);
+
+    --bg-canvas: #0A0A0C;
+    --bg-bezel: #16161B;
+    --bg-card: #151518;
+    --bg-subtle: #202026;
+    --line: #27272D;
+    --ink: #F4F4F5;
+    --ink-2: #A1A1AA;
+    --ink-3: #71717A;
+    --cobalt: #7DA6FF;
+    --cobalt-soft: rgba(125, 166, 255, 0.14);
+    --warn-ink: #FBBF24;
+    --warn-bg: rgba(180, 83, 9, 0.22);
+    --danger-ink: #FCA5A5;
+    --danger-bg: rgba(185, 28, 28, 0.24);
+    --done-ink: #5EEAD4;
+    --done-bg: rgba(15, 118, 110, 0.24);
+    --toast-bg: #F4F4F5;
+    --toast-ink: #121214;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: var(--stage-bg);
+    color: var(--stage-ink);
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 20px;
+    transition: background 320ms var(--spring), color 320ms var(--spring);
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .layout {
+    width: min(1120px, 100%);
+    display: grid;
+    grid-template-columns: minmax(280px, 380px) 412px;
+    gap: 48px;
+    align-items: center;
+    justify-content: center;
+  }
+  @media (max-width: 880px) {
+    .layout { grid-template-columns: 1fr; justify-items: center; gap: 28px; }
+  }
+
+  /* Left Control Deck */
+  .deck { display: flex; flex-direction: column; gap: 22px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--stage-muted); font-weight: 600;
+  }
+  .eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cobalt); }
+  .deck h1 {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+    font-size: 32px; font-weight: 680; letter-spacing: -0.03em; line-height: 1.15;
+  }
+  .deck .lead { font-size: 14.5px; line-height: 1.65; color: var(--stage-muted); }
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--stage-line);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .panel-label { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: 0.02em; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ctrl-btn {
+    flex: 1; min-width: 96px;
+    border: 1px solid var(--line); background: var(--bg-subtle); color: var(--ink);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 560;
+    cursor: pointer; transition: transform 160ms var(--spring), background 180ms, border-color 180ms;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  }
+  .ctrl-btn:active { transform: scale(0.97); }
+  .ctrl-btn.active { background: var(--ink); color: var(--bg-card); border-color: var(--ink); }
+  .ctrl-btn.bean-trigger {
+    background: var(--ink); color: var(--bg-card); border-color: var(--ink);
+    padding: 13px 16px; font-size: 14px; font-weight: 600; width: 100%; flex: none;
+  }
+  .ctrl-btn.bean-trigger.recording {
+    background: #C81E1E; border-color: #C81E1E; color: #FFFFFF;
+  }
+  .hint-list { font-size: 12.5px; color: var(--ink-2); line-height: 1.7; padding-left: 14px; }
+
+  /* Physical iPhone 16 Pro Frame */
+  .phone-shell {
+    width: 392px; height: 816px;
+    background: #141416;
+    border-radius: 54px;
+    padding: 11px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+    position: relative;
+  }
+  .phone-screen {
+    width: 100%; height: 100%;
+    background: var(--bg-canvas);
+    border-radius: 44px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    position: relative;
+    transition: background 280ms var(--spring);
+  }
+  .status-bar {
+    height: 48px; padding: 14px 26px 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 600; color: var(--ink); flex: none;
+    position: relative;
+  }
+  .island {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    width: 112px; height: 30px; background: #050506; border-radius: 20px;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+    transition: width 360ms var(--spring);
+    overflow: hidden;
+  }
+  .island.expanded { width: 214px; }
+  .island-text {
+    font-size: 11px; color: #F4F4F5; font-weight: 560; white-space: nowrap;
+    opacity: 0; transition: opacity 220ms;
+  }
+  .island.expanded .island-text { opacity: 1; }
+  .rec-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #EF4444;
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.84); } }
+
+  /* App Header */
+  .app-header {
+    padding: 8px 20px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
+  }
+  .brand-title {
+    display: flex; align-items: center; gap: 9px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+    font-size: 25px; font-weight: 680; letter-spacing: -0.03em; color: var(--ink);
+  }
+  .brand-mark {
+    width: 24px; height: 24px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--ink); flex: none;
+  }
+  .bean-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 11px; border-radius: 999px;
+    background: var(--bg-card); border: 1px solid var(--line);
+    font-size: 12.5px; font-weight: 580; color: var(--ink);
+    cursor: pointer; transition: transform 160ms var(--spring), border-color 180ms;
+  }
+  .bean-pill:active { transform: scale(0.96); }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--done-ink); }
+  .status-dot.recording { background: var(--danger-ink); animation: pulse 1.2s infinite; }
+  .status-dot.syncing { background: var(--cobalt); animation: pulse 0.9s infinite; }
+
+  /* Scroll Canvas */
+  .scroll-area {
+    flex: 1; overflow-y: auto; padding: 6px 20px 110px;
+    display: flex; flex-direction: column; gap: 22px;
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar { display: none; }
+
+  /* Double-Bezel Hero Card */
+  .bezel-outer {
+    background: var(--bg-bezel);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 5px;
+    transition: all 320ms var(--spring);
+  }
+  .bezel-inner {
+    background: var(--bg-card);
+    border-radius: 15px;
+    padding: 15px 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .bezel-inner.live-rec {
+    background: #121215; color: #F6F6F3;
+  }
+  .live-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+  .live-left { display: flex; align-items: center; gap: 8px; }
+  .live-tag {
+    font-size: 11px; font-weight: 560; padding: 3px 8px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12); color: #D4D4D8;
+  }
+  .live-sub { font-size: 12.5px; color: #A1A1AA; line-height: 1.5; }
+  .voice-quote { font-size: 15px; font-weight: 540; line-height: 1.45; color: var(--ink); }
+  .steps-rail { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+  .step-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 6px; background: var(--bg-subtle); font-weight: 560;
+  }
+  .step-pill.active { background: var(--cobalt-soft); color: var(--cobalt); }
+  .step-pill.done { background: var(--done-bg); color: var(--done-ink); }
+  .reply-box {
+    border-top: 1px solid var(--line); padding-top: 10px;
+    display: flex; gap: 9px; align-items: flex-start;
+    font-size: 13px; line-height: 1.55; color: var(--ink-2);
+  }
+  .frank-badge {
+    width: 22px; height: 22px; border-radius: 6px; flex: none;
+    background: var(--ink); color: var(--bg-card);
+    font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* Section Headers */
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 9px; padding: 0 2px;
+  }
+  .sec-title { font-size: 12.5px; font-weight: 650; color: var(--ink-2); letter-spacing: 0.02em; }
+  .sec-meta {
+    font-size: 12px; font-weight: 600; color: var(--ink-3);
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  }
+  .count-pill {
+    font-size: 11.5px; font-weight: 680; padding: 1px 7px; border-radius: 999px;
+    background: var(--warn-bg); color: var(--warn-ink);
+  }
+
+  /* Cards & Lists */
+  .card-stack { display: flex; flex-direction: column; gap: 10px; }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--line);
+    border-radius: 15px; padding: 14px 15px;
+    display: flex; flex-direction: column; gap: 9px;
+    cursor: pointer; transition: transform 180ms var(--spring), opacity 220ms;
+  }
+  .card:active { transform: scale(0.985); }
+  .card.warn-accent { border-color: rgba(180, 83, 9, 0.28); }
+  .card-title { font-size: 15.5px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+  .card-sub { font-size: 13px; color: var(--ink-2); line-height: 1.45; }
+  .card-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px;
+    background: var(--bg-subtle); color: var(--ink-2);
+  }
+  .chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .chip.danger { background: var(--danger-bg); color: var(--danger-ink); }
+  .chip.cobalt { background: var(--cobalt-soft); color: var(--cobalt); }
+  .chip.done { background: var(--done-bg); color: var(--done-ink); }
+
+  .card-actions { display: flex; gap: 8px; padding-top: 2px; }
+  .act-btn {
+    border: 1px solid var(--line); background: var(--bg-subtle); color: var(--ink);
+    border-radius: 9px; height: 36px; padding: 0 13px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: transform 150ms var(--spring), opacity 150ms;
+  }
+  .act-btn:active { transform: scale(0.96); }
+  .act-btn.primary { background: var(--ink); color: var(--bg-card); border-color: var(--ink); }
+  .act-btn.ghost { background: transparent; border-color: transparent; color: var(--ink-2); margin-left: auto; padding: 0 6px; }
+
+  /* Compact List */
+  .list-box {
+    background: var(--bg-card); border: 1px solid var(--line);
+    border-radius: 15px; overflow: hidden;
+  }
+  .list-row {
+    padding: 13px 15px; display: flex; flex-direction: column; gap: 7px;
+    cursor: pointer; position: relative;
+    transition: background 150ms;
+  }
+  .list-row + .list-row { border-top: 1px solid var(--line); }
+  .list-row:active { background: var(--bg-subtle); }
+  .row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .row-title { font-size: 15px; font-weight: 580; color: var(--ink); }
+  .row-right { font-size: 12px; color: var(--ink-2); white-space: nowrap; font-weight: 540; }
+
+  /* Four-Node Mini Progress Rail */
+  .rail { display: flex; align-items: center; gap: 4px; }
+  .rail-seg { height: 3px; flex: 1; border-radius: 3px; background: var(--line); }
+  .rail-seg.done { background: var(--ink); }
+  .rail-seg.current { background: var(--cobalt); }
+  .rail-seg.warn { background: var(--warn-ink); }
+  .rail-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-3); }
+
+  /* Filter Pills */
+  .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .filters::-webkit-scrollbar { display: none; }
+  .filter-pill {
+    border: 1px solid var(--line); background: var(--bg-card); color: var(--ink-2);
+    border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 580;
+    white-space: nowrap; cursor: pointer; transition: all 180ms var(--spring);
+  }
+  .filter-pill.active { background: var(--ink); color: var(--bg-card); border-color: var(--ink); }
+
+  /* Quick Composer Docked Above Tab Bar */
+  .composer-wrap {
+    position: absolute; left: 16px; right: 16px; bottom: 84px;
+    background: var(--bg-card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 6px 6px 6px 14px;
+    display: flex; align-items: center; gap: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05);
+  }
+  .composer-input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    font-size: 14px; color: var(--ink); font-family: inherit;
+  }
+  .composer-input::placeholder { color: var(--ink-3); }
+  .send-btn {
+    width: 34px; height: 34px; border-radius: 10px; border: 0;
+    background: var(--ink); color: var(--bg-card); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* Tab Bar */
+  .tab-bar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 74px;
+    padding: 8px 20px 18px;
+    background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(3, 1fr);
+  }
+  .tab-item {
+    border: 0; background: transparent; color: var(--ink-3);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+    transition: color 180ms;
+  }
+  .tab-item.active { color: var(--cobalt); }
+
+  /* Undo Toast */
+  .toast {
+    position: absolute; left: 18px; right: 18px; bottom: 138px;
+    background: var(--toast-bg); color: var(--toast-ink);
+    border-radius: 12px; padding: 11px 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 560;
+    transform: translateY(16px); opacity: 0; pointer-events: none;
+    transition: transform 240ms var(--spring), opacity 220ms;
+    z-index: 20;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .toast button {
+    border: 0; background: transparent; color: var(--cobalt);
+    font-size: 13px; font-weight: 700; cursor: pointer; padding: 2px 6px;
+  }
+
+  /* Bottom Sheet Modal */
+  .sheet-backdrop {
+    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.36);
+    opacity: 0; pointer-events: none; transition: opacity 240ms; z-index: 30;
+    display: flex; align-items: flex-end;
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    width: 100%; max-height: 84%; overflow-y: auto;
+    background: var(--bg-card); border-radius: 24px 24px 0 0;
+    padding: 12px 20px 30px;
+    transform: translateY(100%); transition: transform 320ms var(--spring);
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .sheet-backdrop.open .sheet { transform: translateY(0); }
+  .sheet-handle { width: 36px; height: 4px; border-radius: 99px; background: var(--line); margin: 0 auto 2px; }
+  .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .sheet-title { font-size: 18px; font-weight: 680; color: var(--ink); line-height: 1.3; }
+  .close-btn {
+    border: 0; background: var(--bg-subtle); color: var(--ink-2);
+    width: 28px; height: 28px; border-radius: 99px; font-size: 14px; cursor: pointer; flex: none;
+  }
+  .timeline { display: flex; flex-direction: column; gap: 12px; padding-left: 12px; border-left: 1.5px solid var(--line); }
+  .tl-item { position: relative; padding-left: 8px; }
+  .tl-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--ink);
+    position: absolute; left: -17px; top: 5px;
+  }
+  .tl-dot.upcoming { background: var(--bg-card); border: 1.5px solid var(--ink-3); }
+  .tl-time { font-size: 11.5px; color: var(--ink-3); }
+  .tl-text { font-size: 13.5px; color: var(--ink); margin-top: 2px; line-height: 1.45; }
+  .empty-state {
+    text-align: center; padding: 34px 16px; color: var(--ink-3); font-size: 13.5px; line-height: 1.6;
+  }
+  .mode-seg {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+    background: var(--bg-subtle); border-radius: 11px;
+  }
+  .mode-seg button {
+    border: 0; background: transparent; color: var(--ink-2); padding: 9px;
+    border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  }
+  .mode-seg button.active { background: var(--bg-card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .battery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .bat-card {
+    background: var(--bg-subtle); border-radius: 13px; padding: 13px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .bat-val { font-size: 24px; font-weight: 680; color: var(--ink); letter-spacing: -0.02em; }
+  .bat-label { font-size: 12px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="deck">
+    <div class="eyebrow"><span class="eyebrow-dot"></span>VIBEBEAN 2.0 · INTERACTIVE PROTOTYPE</div>
+    <h1>说出去，交给 Frank。</h1>
+    <p class="lead">
+      这是一份可直接点击体验的 <strong>VibeBean</strong> 手机端原型。你可以亲自按下面的「模拟录音豆按键」，感受零黑话流转、双层微边框材质、四态分离、一键办结＋5 秒撤销，以及与 Frank 后台同步的完整直觉体验。
+    </p>
+
+    <div class="panel">
+      <div class="panel-label">物理硬件模拟</div>
+      <button id="beanTrigger" class="ctrl-btn bean-trigger" onclick="toggleBeanPress()">
+        <span id="beanTriggerText">模拟按下录音豆开始说话</span>
+      </button>
+      <div class="btn-row">
+        <button class="ctrl-btn" onclick="openOnboarding()">预览 30 秒配对向导</button>
+        <button class="ctrl-btn" onclick="openDeviceSheet()">打开硬件浮层</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">外观与主题切换</div>
+      <div class="btn-row">
+        <button id="themeLight" class="ctrl-btn active" onclick="setTheme('light')">陶瓷浅色</button>
+        <button id="themeDark" class="ctrl-btn" onclick="setTheme('dark')">黑曜石深色</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">你可以试试这些交互细节</div>
+      <ul class="hint-list">
+        <li>按一下「模拟按下录音豆」，等 2 秒再按一次停录，观察顶栏灵动岛与「刚才说的话」四步人话流转。</li>
+        <li>在首页点「标记办结」或「暂缓」，感受权威回执后的 5 秒撤销条。</li>
+        <li>点任意任务卡片，查看四节点进度条、关联原声和锁定上下文的「补充一句」。</li>
+        <li>在底部输入框打一句话直接发给 Frank，看它如何实时并入「此刻」与「任务」。</li>
+      </ul>
+    </div>
+  </aside>
+
+  <main class="phone-shell" aria-label="VibeBean iPhone 原型">
+    <div class="phone-screen">
+      <div class="status-bar">
+        <span class="mono">09:41</span>
+        <div id="island" class="island">
+          <span id="islandLeft" class="island-text"></span>
+          <span id="islandRight" class="island-text mono"></span>
+        </div>
+        <span class="mono" style="font-size:11.5px; opacity:0.8">5G · 92%</span>
+      </div>
+
+      <header class="app-header">
+        <div class="brand-title">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+              <path d="M6.5 6.5L11.2 17.5" stroke="currentColor" style="color:var(--bg-card)" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M17.5 7.5L14.2 14.5" stroke="#3B82F6" stroke-width="3.2" stroke-linecap="round"/>
+              <circle cx="12.2" cy="9.5" r="1.5" fill="currentColor" style="color:var(--bg-card)"/>
+            </svg>
+          </span>
+          <span id="pageTitle">VibeBean</span>
+        </div>
+        <button class="bean-pill" onclick="openDeviceSheet()">
+          <span id="pillDot" class="status-dot"></span>
+          <span id="pillText" class="mono">豆 85%</span>
+        </button>
+      </header>
+
+      <div id="scrollArea" class="scroll-area"></div>
+
+      <div id="composerBar" class="composer-wrap">
+        <input id="composerInput" class="composer-input" placeholder="交代一件事给 Frank…" onkeydown="if(event.key==='Enter')submitQuickCommand()" />
+        <button class="send-btn" onclick="submitQuickCommand()" aria-label="发送">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </div>
+
+      <div id="toast" class="toast">
+        <span id="toastText">已标记为办结</span>
+        <button onclick="undoLastAction()">撤销</button>
+      </div>
+
+      <nav class="tab-bar" aria-label="主导航">
+        <button class="tab-item active" data-tab="now" onclick="switchTab('now')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>此刻</span>
+        </button>
+        <button class="tab-item" data-tab="tasks" onclick="switchTab('tasks')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.5 12l2.3 2.3L15.8 9.3"/></svg>
+          <span>任务</span>
+        </button>
+        <button class="tab-item" data-tab="recordings" onclick="switchTab('recordings')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg>
+          <span>录音</span>
+        </button>
+      </nav>
+
+      <div id="sheetBackdrop" class="sheet-backdrop" onclick="if(event.target===this)closeSheet()">
+        <div id="sheetBody" class="sheet"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const state = {
+  tab: 'now',
+  taskFilter: 'all',
+  recFilter: 'all',
+  mode: 'command', // command | note
+  recording: false,
+  recSeconds: 0,
+  recTimer: null,
+  liveVoice: null, // { stage, quote, reply, time }
+  lastUndo: null,
+  toastTimer: null,
+  tasks: [
+    {
+      id: 't1', bucket: 'decision', title: '新品方案需要确认最终交付日期',
+      sub: '林晨追问 · 需要你敲定本周五还是下周一封版',
+      counterparty: '林晨', origin: '录音豆', due: '今天到期',
+      stageIndex: 3, stageLabel: '等你拍板',
+      timeline: [
+        { at: '昨天 18:12', text: '通过 VibeBean 录音豆交办：跟进林晨的 秋季新品排期', done: true },
+        { at: '昨天 18:15', text: 'Frank 已向林晨同步需求并登记持续跟进', done: true },
+        { at: '今天 09:05', text: '林晨回复反馈两个日期备选，等待你拍板确认', done: true },
+        { at: '下一步', text: '确认日期后由 Frank 通知同步封版', done: false }
+      ],
+      transcript: '“帮我跟进一下林晨那边 新品 Roadmap 的排期，确认一下最终交付日期。”'
+    },
+    {
+      id: 't2', bucket: 'decision', kind: 'approval', title: '一笔差旅报销审批待你亲自核对',
+      sub: '涉及正式财务审批，按安全规则未由语音代批',
+      counterparty: '飞书审批', origin: '审批系统', due: '待核对',
+      stageIndex: 3, stageLabel: '去飞书核对',
+      timeline: [
+        { at: '今天 08:40', text: '审批助手扫描到 1 笔待人工核对单据', done: true },
+        { at: '下一步', text: '请打开飞书原审批卡片核对并签核', done: false }
+      ],
+      transcript: null
+    },
+    {
+      id: 't3', bucket: 'waiting', title: '汇总各组本月新品上市资料',
+      sub: '已收到 2 份材料，等待最后 1 位负责人补充',
+      counterparty: '3 位负责人', origin: '录音豆', due: '明天 14:00 回查',
+      stageIndex: 2, stageLabel: '等对方回复',
+      timeline: [
+        { at: '前天 15:20', text: '通过 VibeBean 录音豆交办', done: true },
+        { at: '前天 15:26', text: '经你确认后发出收集清单', done: true },
+        { at: '昨天 17:40', text: '已核验收到 2 份有效提交', done: true },
+        { at: '明天 14:00', text: '到期前自动提醒未交同事并出汇总', done: false }
+      ],
+      transcript: '“帮我在周五前收齐各组的新品计划，整理一份汇总，有缺失提前告诉我。”'
+    },
+    {
+      id: 't4', bucket: 'active', title: '上周北美渠道毛利与退货复盘',
+      sub: 'Frank 正在核对经营驾驶舱数据并起草摘要',
+      counterparty: 'Frank', origin: '飞书', due: '刚刚更新',
+      stageIndex: 1, stageLabel: 'Frank 整理中',
+      timeline: [
+        { at: '今天 09:32', text: '已接单，正在核对经营驾驶舱权威财务口径', done: true },
+        { at: '下一步', text: '生成复盘要点并同步到你的飞书私聊', done: false }
+      ],
+      transcript: null
+    },
+    {
+      id: 't5', bucket: 'completed', title: '核对 12 月海外备货库存天数',
+      sub: '已核验完成，完整简报已送达飞书私聊',
+      counterparty: 'Frank', origin: '录音豆', due: '昨天办结',
+      stageIndex: 4, stageLabel: '已核验完成',
+      timeline: [
+        { at: '昨天 11:04', text: '通过 VibeBean 录音豆提问', done: true },
+        { at: '昨天 11:05', text: 'Frank 已整理完成并核验送达', done: true }
+      ],
+      transcript: '“帮我查一下十二月海外备货可售天数有没有预警 SKU。”'
+    }
+  ],
+  recordings: [
+    {
+      id: 'r1', mode: 'command', time: '昨天 18:12', duration: '00:09', status: '已关联任务',
+      statusType: 'cobalt', audioKept: true, linkedTaskId: 't1',
+      text: '帮我跟进一下林晨那边 新品 Roadmap 的排期，确认一下最终交付日期。'
+    },
+    {
+      id: 'r2', mode: 'note', time: '昨天 14:30', duration: '04:12', status: '只做记录',
+      statusType: 'plain', audioKept: false, linkedTaskId: null,
+      text: '（超过 3 分钟已自动归档）关于明年春季品牌升级的几点随想：第一把核心包装视觉统一成更克制的工业极简风格；第二官网首屏去掉多余参数堆砌，突出真实创作者使用场景……'
+    },
+    {
+      id: 'r3', mode: 'command', time: '前天 19:08', duration: '00:05', status: '需要你亲手确认',
+      statusType: 'warn', audioKept: true, linkedTaskId: null,
+      text: '同意刚才那笔供应商打款申请。'
+    }
+  ]
+};
+
+function fmtTime(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function setTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : '');
+  document.getElementById('themeLight').classList.toggle('active', theme === 'light');
+  document.getElementById('themeDark').classList.toggle('active', theme === 'dark');
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.tab-item').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
+  document.getElementById('pageTitle').textContent = tab === 'now' ? 'VibeBean' : tab === 'tasks' ? '任务' : '录音';
+  document.getElementById('composerBar').style.display = tab === 'now' ? 'flex' : 'none';
+  render();
+}
+
+function toggleBeanPress() {
+  const btn = document.getElementById('beanTrigger');
+  const txt = document.getElementById('beanTriggerText');
+  const island = document.getElementById('island');
+  const iLeft = document.getElementById('islandLeft');
+  const iRight = document.getElementById('islandRight');
+  const pDot = document.getElementById('pillDot');
+  const pText = document.getElementById('pillText');
+
+  if (!state.recording) {
+    state.recording = true;
+    state.recSeconds = 0;
+    state.liveVoice = null;
+    switchTab('now');
+    btn.classList.add('recording');
+    txt.textContent = '再按一下结束录音并交给 Frank';
+    pDot.className = 'status-dot recording';
+    pText.textContent = '录音中';
+    island.classList.add('expanded');
+    iLeft.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px"><span class="rec-dot"></span>正在录音</span>';
+    iRight.textContent = '00:00';
+    state.recTimer = setInterval(() => {
+      state.recSeconds += 1;
+      iRight.textContent = fmtTime(state.recSeconds);
+      const timerEl = document.getElementById('liveTimer');
+      if (timerEl) timerEl.textContent = fmtTime(state.recSeconds);
+    }, 1000);
+    render();
+  } else {
+    state.recording = false;
+    clearInterval(state.recTimer);
+    btn.classList.remove('recording');
+    txt.textContent = '模拟按下录音豆开始说话';
+    const dur = fmtTime(Math.max(state.recSeconds, 4));
+    pDot.className = 'status-dot syncing';
+    pText.textContent = '处理中';
+    iLeft.textContent = '正在取回录音';
+    iRight.textContent = dur;
+
+    state.liveVoice = {
+      stage: 1,
+      quote: null,
+      reply: null,
+      duration: dur,
+      time: '刚刚'
+    };
+    render();
+
+    setTimeout(() => {
+      if (!state.liveVoice) return;
+      state.liveVoice.stage = 2;
+      iLeft.textContent = '正在听清你说的话';
+      render();
+    }, 900);
+
+    setTimeout(() => {
+      if (!state.liveVoice) return;
+      state.liveVoice.stage = 3;
+      state.liveVoice.quote = '“帮我查一下今天还有几件事等着我拍板，顺便盯一下林晨那边的回复。”';
+      iLeft.textContent = 'Frank 已接手';
+      render();
+    }, 1850);
+
+    setTimeout(() => {
+      if (!state.liveVoice) return;
+      state.liveVoice.stage = 4;
+      state.liveVoice.reply = '我已收到。今天有 2 件事等你拍板（新品交付日期确认、1 笔差旅报销核对）；林晨已给出两个备选日期，点下方卡片即可直接敲定。完整内容也同步到了飞书私聊。';
+      pDot.className = 'status-dot';
+      pText.textContent = '豆 85%';
+      iLeft.textContent = 'Frank 已有回复';
+      iRight.textContent = '完成';
+      state.recordings.unshift({
+        id: 'r' + Date.now(), mode: state.mode, time: '刚刚', duration: dur,
+        status: state.mode === 'command' ? 'Frank 已回复' : '只做记录',
+        statusType: state.mode === 'command' ? 'done' : 'plain',
+        audioKept: true, linkedTaskId: 't1',
+        text: '帮我查一下今天还有几件事等着我拍板，顺便盯一下林晨那边的回复。'
+      });
+      render();
+      setTimeout(() => island.classList.remove('expanded'), 2600);
+    }, 3000);
+  }
+}
+
+function submitQuickCommand() {
+  const input = document.getElementById('composerInput');
+  const val = input.value.trim();
+  if (!val) return;
+  input.value = '';
+  const newTask = {
+    id: 't' + Date.now(), bucket: 'active', title: val.slice(0, 28),
+    sub: 'Frank 已接单，正在核对上下文并推进处理',
+    counterparty: 'Frank', origin: '手机快派', due: '刚刚',
+    stageIndex: 1, stageLabel: 'Frank 处理中',
+    timeline: [
+      { at: '刚刚', text: '通过 VibeBean 手机端直接交代给 Frank', done: true },
+      { at: '下一步', text: '处理完成后在此和飞书私聊同步结果', done: false }
+    ],
+    transcript: `“${val}”`
+  };
+  state.tasks.unshift(newTask);
+  state.liveVoice = {
+    stage: 4,
+    quote: `“${val}”`,
+    reply: '收到，已作为新任务接手处理，进展会同步出现在手机和电脑工作台。',
+    duration: '文字',
+    time: '刚刚'
+  };
+  render();
+  showToast('已交给 Frank 处理', () => {
+    state.tasks = state.tasks.filter(t => t.id !== newTask.id);
+    render();
+  });
+}
+
+function mutateTask(id, nextBucket, label) {
+  const task = state.tasks.find(t => t.id === id);
+  if (!task) return;
+  const prevBucket = task.bucket;
+  const prevStage = task.stageIndex;
+  const prevLabel = task.stageLabel;
+  task.bucket = nextBucket;
+  if (nextBucket === 'completed') { task.stageIndex = 4; task.stageLabel = '你已办结'; }
+  if (nextBucket === 'parked') { task.stageIndex = 2; task.stageLabel = '已暂缓'; }
+  closeSheet();
+  render();
+  showToast(label, () => {
+    task.bucket = prevBucket;
+    task.stageIndex = prevStage;
+    task.stageLabel = prevLabel;
+    render();
+  });
+}
+
+function showToast(text, undoFn) {
+  clearTimeout(state.toastTimer);
+  state.lastUndo = undoFn;
+  document.getElementById('toastText').textContent = text;
+  const el = document.getElementById('toast');
+  el.classList.add('show');
+  state.toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
+}
+
+function undoLastAction() {
+  if (state.lastUndo) {
+    const fn = state.lastUndo;
+    state.lastUndo = null;
+    fn();
+  }
+  document.getElementById('toast').classList.remove('show');
+}
+
+function renderRail(stageIndex, isWarn) {
+  let html = '<div class="rail">';
+  for (let i = 1; i <= 4; i++) {
+    let cls = '';
+    if (i < stageIndex || stageIndex === 4) cls = 'done';
+    else if (i === stageIndex) cls = isWarn ? 'warn' : 'current';
+    html += `<span class="rail-seg ${cls}"></span>`;
+  }
+  return html + '</div>';
+}
+
+function renderNow() {
+  let html = '';
+
+  if (state.recording) {
+    html += `
+      <div class="bezel-outer">
+        <div class="bezel-inner live-rec">
+          <div class="live-head">
+            <span class="live-left"><span class="rec-dot"></span>正在录音 · <span id="liveTimer" class="mono">${fmtTime(state.recSeconds)}</span></span>
+            <span class="live-tag">${state.mode === 'command' ? '交给 Frank' : '只做记录'}</span>
+          </div>
+          <div class="live-sub">说完再按一下录音豆即可自动取回。松手前无需操作手机。</div>
+        </div>
+      </div>`;
+  } else if (state.liveVoice) {
+    const lv = state.liveVoice;
+    const step = (n, label) => {
+      const cls = lv.stage > n ? 'done' : lv.stage === n ? 'active' : '';
+      return `<span class="step-pill ${cls}">${label}</span>`;
+    };
+    html += `
+      <div>
+        <div class="sec-head"><span class="sec-title">刚才</span><span class="sec-meta mono">${lv.time} · ${lv.duration}</span></div>
+        <div class="bezel-outer">
+          <div class="bezel-inner">
+            ${lv.quote ? `<div class="voice-quote">${lv.quote}</div>` : `<div class="card-sub">正在从录音豆取回完整音频…</div>`}
+            <div class="steps-rail">
+              ${step(1, '取回录音')}
+              ${step(2, '听清原话')}
+              ${step(3, 'Frank 接手')}
+              ${lv.stage >= 4 ? '<span class="step-pill done">已回复</span>' : ''}
+            </div>
+            ${lv.reply ? `<div class="reply-box"><span class="frank-badge">F</span><div>${lv.reply}</div></div>` : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const decisions = state.tasks.filter(t => t.bucket === 'decision');
+  html += `<div><div class="sec-head"><span class="sec-title">等你拍板</span>${decisions.length ? `<span class="count-pill mono">${decisions.length}</span>` : ''}</div>`;
+  if (!decisions.length) {
+    html += `<div class="card" style="cursor:default"><div class="card-sub" style="text-align:center;padding:8px 0">一切顺畅，没有需要你拍板的事。</div></div>`;
+  } else {
+    html += `<div class="card-stack">` + decisions.map(t => `
+      <div class="card warn-accent" onclick="openTaskDetail('${t.id}')">
+        <div class="card-meta-row">
+          <span class="chip warn">${t.stageLabel}</span>
+          <span style="font-size:12px;color:var(--ink-3)">${t.due}</span>
+        </div>
+        <div class="card-title">${t.title}</div>
+        <div class="card-sub">${t.sub}</div>
+        <div class="card-actions" onclick="event.stopPropagation()">
+          ${t.kind === 'approval'
+            ? `<button class="act-btn primary" onclick="showToast('正在前往飞书原审批卡片核对')">打开飞书核对</button>`
+            : `<button class="act-btn primary" onclick="mutateTask('${t.id}','completed','已标记办结，已同步 Frank 后台')">标记办结</button>
+               <button class="act-btn" onclick="mutateTask('${t.id}','parked','已暂缓跟进，有新动静自动唤醒')">暂缓</button>`
+          }
+          <button class="act-btn ghost" onclick="openTaskDetail('${t.id}')">详情</button>
+        </div>
+      </div>`).join('') + `</div>`;
+  }
+  html += `</div>`;
+
+  const ongoing = state.tasks.filter(t => t.bucket === 'active' || t.bucket === 'waiting');
+  html += `<div><div class="sec-head"><span class="sec-title">Frank 正在处理</span><span class="sec-meta mono" onclick="switchTab('tasks')">全部 ${ongoing.length} 〉</span></div>`;
+  html += `<div class="list-box">` + ongoing.map(t => `
+    <div class="list-row" onclick="openTaskDetail('${t.id}')">
+      <div class="row-top">
+        <span class="row-title">${t.title}</span>
+        <span class="row-right">${t.stageLabel}</span>
+      </div>
+      ${renderRail(t.stageIndex, false)}
+      <div class="rail-foot">
+        <span>${t.origin} · ${t.counterparty}</span>
+        <span class="mono">${t.due}</span>
+      </div>
+    </div>`).join('') + `</div></div>`;
+
+  return html;
+}
+
+function renderTasks() {
+  const filters = [
+    ['all', '全部'], ['decision', '待处理'], ['active', '进行中'],
+    ['waiting', '等回复'], ['completed', '已办结'], ['parked', '已暂缓']
+  ];
+  let html = `<div class="filters">` + filters.map(([k, label]) =>
+    `<button class="filter-pill ${state.taskFilter === k ? 'active' : ''}" onclick="state.taskFilter='${k}';render()">${label}</button>`
+  ).join('') + `</div>`;
+
+  const list = state.tasks.filter(t => state.taskFilter === 'all' || t.bucket === state.taskFilter);
+  if (!list.length) {
+    html += `<div class="empty-state">这一栏目前是空的。<br/>你在录音豆、飞书或电脑交办的事都会统一同步到这里。</div>`;
+  } else {
+    html += `<div class="list-box">` + list.map(t => `
+      <div class="list-row" onclick="openTaskDetail('${t.id}')">
+        <div class="row-top">
+          <span class="row-title">${t.title}</span>
+          <span class="chip ${t.bucket === 'decision' ? 'warn' : t.bucket === 'completed' ? 'done' : 'cobalt'}">${t.stageLabel}</span>
+        </div>
+        <div class="card-sub">${t.sub}</div>
+        ${renderRail(t.stageIndex, t.bucket === 'decision')}
+        <div class="rail-foot">
+          <span>来源：${t.origin}</span>
+          <span class="mono">${t.due}</span>
+        </div>
+      </div>`).join('') + `</div>`;
+  }
+  return html;
+}
+
+function renderRecordings() {
+  const filters = [['all', '全部'], ['command', '交给 Frank'], ['note', '只做记录']];
+  let html = `<div class="filters">` + filters.map(([k, label]) =>
+    `<button class="filter-pill ${state.recFilter === k ? 'active' : ''}" onclick="state.recFilter='${k}';render()">${label}</button>`
+  ).join('') + `</div>`;
+
+  const list = state.recordings.filter(r => state.recFilter === 'all' || r.mode === state.recFilter);
+  html += `<div class="card-stack">` + list.map(r => `
+    <div class="card" onclick="openRecDetail('${r.id}')">
+      <div class="card-meta-row">
+        <span class="chip ${r.statusType === 'warn' ? 'warn' : r.statusType === 'done' ? 'done' : r.statusType === 'cobalt' ? 'cobalt' : ''}">${r.status}</span>
+        <span class="mono" style="font-size:12px;color:var(--ink-3)">${r.time} · ${r.duration}</span>
+      </div>
+      <div class="card-title" style="font-weight:500;font-size:14.5px;line-height:1.5">${r.text}</div>
+      <div class="rail-foot">
+        <span>${r.audioKept ? '原音频保留期内' : '仅保留转写全文'}</span>
+        <span>${r.mode === 'note' ? '可转交给 Frank 〉' : '查看详情 〉'}</span>
+      </div>
+    </div>`).join('') + `</div>`;
+  return html;
+}
+
+function openTaskDetail(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  const body = `
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="chip ${t.bucket === 'decision' ? 'warn' : t.bucket === 'completed' ? 'done' : 'cobalt'}" style="margin-bottom:8px">${t.stageLabel} · ${t.origin}</div>
+        <div class="sheet-title">${t.title}</div>
+      </div>
+      <button class="close-btn" onclick="closeSheet()">✕</button>
+    </div>
+    ${renderRail(t.stageIndex, t.bucket === 'decision')}
+    <div class="card-sub">${t.sub}</div>
+    ${t.transcript ? `<div style="background:var(--bg-subtle);padding:12px 14px;border-radius:11px;font-size:13px;color:var(--ink-2);line-height:1.55"><div style="font-size:11px;color:var(--ink-3);margin-bottom:4px">原始录音转写</div>${t.transcript}</div>` : ''}
+    <div>
+      <div class="panel-label" style="margin-bottom:10px">推进时间线</div>
+      <div class="timeline">
+        ${t.timeline.map(n => `<div class="tl-item"><span class="tl-dot ${n.done ? '' : 'upcoming'}"></span><div class="tl-time mono">${n.at}</div><div class="tl-text">${n.text}</div></div>`).join('')}
+      </div>
+    </div>
+    ${t.kind !== 'approval' ? `
+    <div style="display:flex;flex-direction:column;gap:8px;padding-top:4px;border-top:1px solid var(--line)">
+      <div style="font-size:11.5px;color:var(--ink-3)">补充到：${t.title}</div>
+      <div style="display:flex;gap:8px">
+        <input id="supInput" class="composer-input" style="background:var(--bg-subtle);padding:10px 12px;border-radius:10px" placeholder="补充一句要求给 Frank…" />
+        <button class="act-btn primary" style="height:40px" onclick="supplementTask('${t.id}')">发送</button>
+      </div>
+      <div class="card-actions">
+        ${t.bucket !== 'completed' ? `<button class="act-btn primary" style="flex:1;height:44px" onclick="mutateTask('${t.id}','completed','已标记办结，已同步 Frank 后台')">标记办结</button>` : `<button class="act-btn" style="flex:1;height:44px" onclick="mutateTask('${t.id}','active','已恢复跟进')">恢复跟进</button>`}
+        ${t.bucket !== 'parked' && t.bucket !== 'completed' ? `<button class="act-btn" style="height:44px" onclick="mutateTask('${t.id}','parked','已暂缓，有新动静自动唤醒')">暂缓</button>` : ''}
+      </div>
+    </div>` : `<button class="act-btn primary" style="height:46px" onclick="closeSheet();showToast('正在前往飞书原审批卡片核对')">打开飞书原审批核对</button>`}
+  `;
+  openSheet(body);
+}
+
+function supplementTask(id) {
+  const inp = document.getElementById('supInput');
+  const val = inp ? inp.value.trim() : '';
+  if (!val) return;
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  t.timeline.splice(t.timeline.length - 1, 0, { at: '刚刚', text: `你补充了一句：${val}`, done: true });
+  openTaskDetail(id);
+  showToast('已补充给 Frank，正在按新要求更新');
+}
+
+function openRecDetail(id) {
+  const r = state.recordings.find(x => x.id === id);
+  if (!r) return;
+  openSheet(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="chip" style="margin-bottom:8px">${r.time} · ${r.duration}</div>
+        <div class="sheet-title">${r.mode === 'note' ? '普通录音归档' : '录音豆语音记录'}</div>
+      </div>
+      <button class="close-btn" onclick="closeSheet()">✕</button>
+    </div>
+    <div style="background:var(--bg-subtle);padding:14px;border-radius:12px;font-size:14.5px;line-height:1.65;color:var(--ink)">${r.text}</div>
+    <div class="card-sub">${r.audioKept ? '原始录音仍在 24 小时保留期内。' : '原始音频已按隐私策略自动清理，完整文字长期可搜。'}</div>
+    <div class="card-actions">
+      ${r.mode === 'note' ? `<button class="act-btn primary" style="flex:1;height:44px" onclick="promoteNote('${r.id}')">把这段交给 Frank 整理</button>` : ''}
+      ${r.linkedTaskId ? `<button class="act-btn primary" style="flex:1;height:44px" onclick="openTaskDetail('${r.linkedTaskId}')">查看关联任务进展</button>` : ''}
+      ${r.statusType === 'warn' ? `<button class="act-btn primary" style="flex:1;height:44px" onclick="closeSheet();showToast('已跳转到飞书安全核对')">去飞书核对</button>` : ''}
+    </div>
+  `);
+}
+
+function promoteNote(id) {
+  const r = state.recordings.find(x => x.id === id);
+  if (!r) return;
+  state.tasks.unshift({
+    id: 't' + Date.now(), bucket: 'active', title: '整理春季品牌升级会议随想',
+    sub: '由普通录音一键转派，Frank 正在提炼待办要点',
+    counterparty: 'Frank', origin: '录音豆', due: '刚刚',
+    stageIndex: 1, stageLabel: 'Frank 整理中',
+    timeline: [{ at: '刚刚', text: '从普通录音归档一键转派给 Frank（原归档完整保留）', done: true }],
+    transcript: r.text
+  });
+  closeSheet();
+  switchTab('tasks');
+  showToast('已转交给 Frank，原录音归档保持不变');
+}
+
+function openDeviceSheet() {
+  openSheet(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="chip done" style="margin-bottom:8px">录音豆已就绪</div>
+        <div class="sheet-title">我的录音豆</div>
+      </div>
+      <button class="close-btn" onclick="closeSheet()">✕</button>
+    </div>
+    <div class="battery-grid">
+      <div class="bat-card"><span class="bat-val mono">85%</span><span class="bat-label">录音豆电量</span></div>
+      <div class="bat-card"><span class="bat-val mono">100%</span><span class="bat-label">充电盒电量</span></div>
+    </div>
+    <div>
+      <div class="panel-label" style="margin-bottom:8px">按下录音豆后的默认用途</div>
+      <div class="mode-seg">
+        <button class="${state.mode === 'command' ? 'active' : ''}" onclick="state.mode='command';openDeviceSheet()">交给 Frank</button>
+        <button class="${state.mode === 'note' ? 'active' : ''}" onclick="state.mode='note';openDeviceSheet()">只做记录</button>
+      </div>
+      <div class="card-sub" style="margin-top:8px">${state.mode === 'command' ? '按一下说话，再按一下自动交给 Frank 查数或建任务。超过 3 分钟自动转普通记录。' : '只做本地转写归档，不打扰 Frank；随时可在「录音」页一键转派。'}</div>
+    </div>
+    <details style="border-top:1px solid var(--line);padding-top:12px;font-size:12.5px;color:var(--ink-2)">
+      <summary style="cursor:pointer;font-weight:600;color:var(--ink-2)">连接诊断（正常无需查看）</summary>
+      <div style="margin-top:8px;line-height:1.7">
+        Frank 服务：在线（延迟 42ms）<br/>
+        设备授权：已绑定本机（可随时在桌面工作台撤销）<br/>
+        上次同步：刚刚 · 所有数据源正常
+      </div>
+    </details>
+  `);
+}
+
+function openOnboarding() {
+  openSheet(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="chip cobalt" style="margin-bottom:8px">首次使用 · 30 秒完成</div>
+        <div class="sheet-title">三步连好 VibeBean</div>
+      </div>
+      <button class="close-btn" onclick="closeSheet()">✕</button>
+    </div>
+    <div class="list-box">
+      <div class="list-row">
+        <div class="row-title">1. 把录音豆拿出充电盒靠近手机</div>
+        <div class="card-sub">自动发现后轻点「就是这颗」，并顺手关闭官方飞书的蓝牙权限，避免抢连。</div>
+      </div>
+      <div class="list-row">
+        <div class="row-title">2. 扫一下电脑工作台的配对二维码</div>
+        <div class="card-sub">5 分钟一次性安全码，告别复制密钥；扫完即刻打通你的 Frank 任务后台。</div>
+      </div>
+      <div class="list-row">
+        <div class="row-title">3. 按下录音豆，试着说一句</div>
+        <div class="card-sub">比如“今天有哪些事等我拍板”，3 秒内亲眼看到结果后即可日常零触屏使用。</div>
+      </div>
+    </div>
+    <button class="act-btn primary" style="height:46px" onclick="closeSheet()">明白了，回到主页</button>
+  `);
+}
+
+function openSheet(html) {
+  document.getElementById('sheetBody').innerHTML = html;
+  document.getElementById('sheetBackdrop').classList.add('open');
+}
+function closeSheet() {
+  document.getElementById('sheetBackdrop').classList.remove('open');
+}
+
+function render() {
+  const area = document.getElementById('scrollArea');
+  area.innerHTML = state.tab === 'now' ? renderNow() : state.tab === 'tasks' ? renderTasks() : renderRecordings();
+}
+
+render();
+</script>
+</body>
+</html>

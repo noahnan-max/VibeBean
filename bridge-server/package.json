@@ -1,0 +1,10 @@
+{
+  "name": "frank-bean-bridge",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs && python3 -B -m unittest discover -s test -p 'test_*.py'",
+    "check": "for file in src/*.mjs test/*.mjs; do node --check \"$file\" || exit 1; done && python3 -B -c \"import ast,pathlib; [ast.parse(p.read_text(), filename=str(p)) for p in pathlib.Path('python').glob('*.py')]\""
+  }
+}

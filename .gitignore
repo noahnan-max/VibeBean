@@ -1,0 +1,9 @@
+openbean/
+.build/
+*.sqlite
+*.sqlite-*
+*.ogg
+*.wav
+.DS_Store
+node_modules/
+DerivedData/
