@@ -163,6 +163,8 @@ final class WorkspaceViewModel {
     func handleScenePhase(_ phase: ScenePhase) {
         lastSceneActive = (phase == .active)
         if phase == .active {
+            bean.resumeForeground()
+            bean.minutesUploader.wake()
             startPolling()
             Task { await refreshNow() }
         } else {
@@ -171,6 +173,8 @@ final class WorkspaceViewModel {
     }
 
     func onPairingChanged() {
+        bean.minutesUploader.onPairingChanged(bean.uploader.pairing)
+        bean.routingChanged()
         let targetKey = currentGatewayKey
         snapshot = nil
         capabilities = nil

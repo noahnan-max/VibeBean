@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import timers from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { sha256 } from './auth.mjs';
 import { BridgeError, childEnv, validateOwnerDM } from './config.mjs';
 import { buildBeanCard, cleanMarkdownArtifacts, failureMessage, hasTaskReceipt,
@@ -9,16 +8,79 @@ import { deliveryBinding } from './store.mjs';
 
 export { buildBeanCard, cleanMarkdownArtifacts, sanitize, sanitizeTranscript, shorten };
 
-const exec = promisify(execFile);
 const TODO_SUFFIX = '…（内容较长，完整回复见飞书原卡片）';
 
 export function isMessageId(value) {
   return typeof value === 'string' && /^om_[A-Za-z0-9_-]{3,200}$/.test(value);
 }
 
-async function runLark(file, args, { signal } = {}) {
-  const { stdout } = await exec(file, args, { env: childEnv(), timeout: 30_000, maxBuffer: 512_000, signal });
-  return JSON.parse(stdout);
+// The CLI may be a wrapper. Its 'close' event alone does not cover a child with separate stdio.
+async function terminate(child, detached) {
+  if (!child.pid) return;
+  if (!detached) { child.kill('SIGKILL'); return; }
+  const group = -child.pid;
+  try {
+    process.kill(group, 'SIGTERM');
+    for (let i = 0; i < 25; i++) {
+      await timers.setTimeout(10);
+      process.kill(group, 0);
+    }
+    process.kill(group, 'SIGKILL');
+    for (;;) {
+      await timers.setTimeout(10);
+      process.kill(group, 0);
+    }
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+
+export async function runLark(file, args, { signal, timeout = 30_000 } = {}) {
+  signal?.throwIfAborted();
+  const detached = process.platform !== 'win32';
+  const child = spawn(file, args, { env: childEnv(), detached, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stopping, failure;
+  const abort = () => {
+    stopping ??= terminate(child, detached).catch(error => { failure = error; });
+  };
+  const collect = stream => {
+    const chunks = [];
+    let size = 0;
+    stream.on('error', error => { failure = error; abort(); });
+    stream.on('data', bytes => {
+      size += bytes.length;
+      if (size > 512_000) abort();
+      else chunks.push(bytes);
+    });
+    return () => Buffer.concat(chunks).toString('utf8');
+  };
+  const stdout = collect(child.stdout), stderr = collect(child.stderr);
+  const timer = setTimeout(abort, timeout);
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    child.on('error', error => { failure = error; });
+    const [code, exitSignal] = await new Promise(resolve =>
+      child.once('close', (code, exitSignal) => resolve([code, exitSignal])));
+    if (detached && child.pid && !stopping) {
+      try {
+        process.kill(-child.pid, 0);
+        // A grandchild in the same process group outlived the wrapper with detached stdio.
+        abort();
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    }
+    await stopping;
+    signal?.throwIfAborted();
+    if (failure) throw failure;
+    if (stopping || code !== 0) throw Object.assign(new Error('LARK_CLI_FAILED'), {
+      code, signal: exitSignal, killed: !!stopping, stdout: stdout(), stderr: stderr(),
+    });
+    return JSON.parse(stdout());
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
 }
 
 export function cleanReply(text, kind, secrets) {
@@ -140,6 +202,23 @@ export function createDelivery(config, store, run = runLark, secrets = []) {
     await send(key, { msgType, content, previewText, record }, canSend);
   }
 
+  async function sendToOwner(id, msgType, content, signal) {
+    const args = ['--profile', profile, 'im', '+messages-send', '--as', 'bot', '--chat-id', ownerAudienceId,
+      '--idempotency-key', id, '--msg-type', msgType, '--content', content, '--format', 'json'];
+    const result = await run('lark-cli', args, { signal });
+    if (result?.ok !== true || result.identity !== 'bot' || !isMessageId(result.data?.message_id) ||
+        result.data.chat_id !== ownerAudienceId)
+      throw new BridgeError('DELIVERY_UNKNOWN');
+    return result.data.message_id;
+  }
+
+  async function sendMinutesCard(recordingId, json, signal, reserve) {
+    await verifyOwnerDM(signal);
+    signal.throwIfAborted();
+    if (!reserve()) return;
+    return sendToOwner('bean-min-' + sha256(recordingId).slice(0, 36), 'interactive', json, signal);
+  }
+
   async function send(key, { msgType, content, previewText, record }, canSend) {
     const state = store.delivery(key);
     if (state === 'sent') return;
@@ -148,15 +227,9 @@ export function createDelivery(config, store, run = runLark, secrets = []) {
     if (!canSend()) return;
     const id = 'bean-' + sha256(JSON.stringify([key.deviceId, key.commandId])).slice(0, 40);
     if (!store.reserveDelivery(key, id, shorten(previewText))) return;
-    const args = ['--profile', profile, 'im', '+messages-send', '--as', 'bot', '--chat-id', ownerAudienceId,
-      '--idempotency-key', id, '--msg-type', msgType, '--content', content, '--format', 'json'];
     let messageId;
     try {
-      const result = await run('lark-cli', args);
-      if (result?.ok !== true || result.identity !== 'bot' || !isMessageId(result.data?.message_id) ||
-          result.data.chat_id !== ownerAudienceId)
-        throw new BridgeError('DELIVERY_UNKNOWN');
-      messageId = result.data.message_id;
+      messageId = await sendToOwner(id, msgType, content);
       store.transaction(() => {
         store.recordDelivery(key, 'sent');
         if (record?.kind === 'reply') store.saveCardRecord({ ...record, messageId });
@@ -176,5 +249,5 @@ export function createDelivery(config, store, run = runLark, secrets = []) {
   }
 
   // Keep the callable sender used by the queue and share its pinned profile with callbacks.
-  return Object.assign(deliver, { sendProgress, patchCard, createTodo });
+  return Object.assign(deliver, { sendProgress, patchCard, createTodo, verifyOwnerDM, sendMinutesCard });
 }

@@ -3,9 +3,12 @@ import { basename } from 'node:path';
 import { authenticate } from './auth.mjs';
 import { localTranscriber, probeAudio } from './asr.mjs';
 import { CARD_ACTION_LIMIT, CARD_ACTION_PATH, createCardActions } from './card-actions.mjs';
-import { BridgeError, errorCode, HOST, MAX_BODY, MAX_JSON, PORT, validateConfig } from './config.mjs';
+import { BridgeError, errorCode, HOST, MAX_BODY, MAX_JSON, MAX_MINUTES_CHUNK, PORT, validateConfig } from './config.mjs';
 import { createDelivery } from './feishu-delivery.mjs';
 import { createAdapter, createTodoCandidate } from './frank-adapter.mjs';
+import { createMinutesRoutes, isMinutesChunk } from './minutes-routes.mjs';
+import { MinutesStore } from './minutes-store.mjs';
+import { createMinutesWorker } from './minutes-worker.mjs';
 import { redact } from './redact.mjs';
 import { deliveryBinding, Store } from './store.mjs';
 import { createV2Routes } from './v2-routes.mjs';
@@ -55,7 +58,7 @@ function publicCommand(row) {
 }
 
 export function createBridge({ dir, config: input, probe = probeAudio, transcribe, voice = {}, workbench = {}, projector,
-  settleMs, retryDelaysMs, patchRecoveryDelayMs = 60_000,
+  settleMs, retryDelaysMs, patchRecoveryDelayMs = 60_000, freeDiskBytes, minutesRetryDelaysMs, minutesShutdownGraceMs,
   runLark, now = Date.now, log = code => console.error(JSON.stringify({ error: code })) }) {
   const config = validateConfig(input);
   const currentBinding = deliveryBinding(config);
@@ -66,7 +69,7 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
   const maxAgeMs = config.maxCommandAgeSeconds * 1000;
   const adapter = createAdapter(config, { ...voice, now });
   const store = new Store(dir, now);
-  let deliver;
+  let deliver, minutesStore, minutesWorker, minutesRoutes;
   try {
     store.syncDevices(config.devices, currentBinding);
     if (config.adapter !== 'dry_run') deliver = createDelivery(config, store, runLark, secrets);
@@ -74,7 +77,23 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
     store.close();
     throw error;
   }
+  function startMinutes() {
+    if (!config.minutesUploadEnabled) return;
+    try {
+      minutesStore = new MinutesStore(dir, { config, now, freeDiskBytes });
+      minutesStore.recover(currentBinding);
+      minutesWorker = createMinutesWorker({ config, store: minutesStore, currentBinding, deliver, runLark,
+        retryDelaysMs: minutesRetryDelaysMs, shutdownGraceMs: minutesShutdownGraceMs, log });
+      minutesRoutes = createMinutesRoutes({ store: minutesStore, worker: minutesWorker, currentBinding });
+    } catch {
+      try { minutesStore?.close(); } catch { /* The independent bridge must remain available. */ }
+      minutesStore = undefined;
+      minutesWorker = undefined;
+      log('MINUTES_STORE_UNAVAILABLE');
+    }
+  }
   const routes = createV2Routes({ config, devices, store, now, secrets, projector, adapter,
+    getMinutesRoutes: () => minutesRoutes,
     createTodoCandidate: createTodoCandidate(config, { ...voice, now }),
     workbench: createWorkbenchClient(config, { ...workbench, now }) });
   const recognize = transcribe ?? localTranscriber(config);
@@ -84,7 +103,7 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
       store.stagedTranscript = { audioName: basename(input.path), text: redact(result.text, secrets) };
     return result;
   }
-  const cardActions = createCardActions({ config, transportSecret: voice.transportSecret, store,
+  const cardActions = createCardActions({ config, devices, transportSecret: voice.transportSecret, store,
     currentBinding, adapter, deliver, secrets, now, log, settleMs, retryDelaysMs, schedulePatchRecovery });
   const worker = createWorker({ config, store, transcribe: transcribeAndStage, adapter,
     deliver, secrets, currentBinding, maxAgeMs, log, settleMs, retryDelaysMs,
@@ -117,21 +136,30 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
       const path = req.url.split('?', 1)[0];
       const isCardAction = method === 'POST' && req.url === CARD_ACTION_PATH;
       const v2 = !isCardAction && (path.startsWith('/v2/') || path.startsWith('/local/desktop/'));
-      const limit = isCardAction ? CARD_ACTION_LIMIT : v2 ? MAX_JSON : MAX_BODY;
+      const minutes = path.startsWith('/v2/minutes/');
+      const binary = isMinutesChunk(method, path);
+      const limit = isCardAction ? CARD_ACTION_LIMIT : binary ? MAX_MINUTES_CHUNK : v2 ? MAX_JSON : MAX_BODY;
       if (isCardAction) cardActions.checkHeaders(headers);
       else if (headers.origin !== undefined || (v2 && headers.trailer?.split(',').some(h => h.trim().toLowerCase() === 'origin')))
         throw new BridgeError('BROWSER_ORIGIN_NOT_ALLOWED', 403);
+      if (minutes && !config.minutesUploadEnabled) throw new BridgeError('MINUTES_DISABLED', 503);
+      if (minutes && (!minutesStore || closing)) throw new BridgeError('MINUTES_UNAVAILABLE', 503);
       if (Number(headers['content-length']) > limit) throw new BridgeError('REQUEST_TOO_LARGE', 413);
       if (Object.entries(req.headersDistinct).some(([k, v]) =>
         (k.startsWith('x-bean-') || k === 'content-type') && v.length !== 1))
         throw new BridgeError('DUPLICATE_HEADER', 400);
+      if (binary && headers['content-type']?.toLowerCase() !== 'application/octet-stream')
+        throw new BridgeError('OCTET_STREAM_REQUIRED', 415);
       if (req.headers.expect?.toLowerCase() === '100-continue') res.writeContinue();
       const body = await readBody(req, limit);
       if (isCardAction) return respond(res, 200, cardActions.handle(headers, body, req.trailers));
       if (req.trailers.origin !== undefined) throw new BridgeError('BROWSER_ORIGIN_NOT_ALLOWED', 403);
       if (v2 && Object.keys(req.trailers).some(k => k.startsWith('x-bean-') || k === 'content-type'))
         throw new BridgeError('DUPLICATE_HEADER', 400);
-      if (v2) return respond(res, 200, await routes(req, body));
+      if (v2) {
+        const result = await routes(req, body);
+        return minutes ? respond(res, result.status, result.body) : respond(res, 200, result);
+      }
       if (path === '/health' && method === 'GET') {
         return respond(res, 200, { status: 'running', service: 'frank-bean-bridge',
           adapter: config.adapter, queue: store.counts() });
@@ -167,6 +195,8 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
         req.resume();
       }
       if (!(error instanceof BridgeError)) log(errorCode(error));
+      if (error instanceof BridgeError && error.code === 'INCOMPLETE_UPLOAD')
+        return respond(res, 409, { ok: false, error: error.code, missingRanges: error.missingRanges });
       if (error instanceof BridgeError && error.status === 409 && Object.hasOwn(error, 'item'))
         return respond(res, 409, { ok: false, error: error.code, item: error.item });
       respond(res, error instanceof BridgeError ? error.status : 500, { error: errorCode(error) });
@@ -193,11 +223,17 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
     try {
       if (store.cleanup(cardActions.activeKeys()).skipped) log('AUDIO_CLEANUP_SKIPPED');
     } catch { log('CLEANUP_FAILED'); }
+    try {
+      if (minutesStore && minutesStore.cleanup(minutesWorker.activeIds()).skipped) log('MINUTES_CLEANUP_SKIPPED');
+    } catch { log('MINUTES_CLEANUP_FAILED'); }
+    minutesWorker?.wake();
     recoverPatches();
   }
   function start() {
     if (timer) return;
     store.recover(currentBinding);
+    // Recover in-flight effects only after this instance has acquired the listener.
+    startMinutes();
     maintain();
     timer = setInterval(maintain, 3_600_000).unref();
     worker.wake();
@@ -206,13 +242,17 @@ export function createBridge({ dir, config: input, probe = probeAudio, transcrib
     clearInterval(timer);
     clearTimeout(patchTimer);
     const cardsClosed = cardActions.close();
+    const minutesStopped = minutesWorker?.stop();
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await Promise.allSettled(pending.values());
-    await Promise.all([worker.stop(), cardsClosed]);
+    await Promise.all([worker.stop(), minutesStopped, minutesStore?.flushWrites(), cardsClosed]);
+    minutesStore?.close();
     store.close();
   }
   return {
     server, store, worker, cardActions, start,
+    get minutesStore() { return minutesStore; },
+    get minutesWorker() { return minutesWorker; },
     listen() {
       return new Promise((resolve, reject) => {
         server.once('error', reject);

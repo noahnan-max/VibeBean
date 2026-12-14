@@ -3,9 +3,10 @@ import SwiftUI
 
 /// Half-sheet hardware companion panel ("我的录音豆"): battery, mode toggle, discovery & settings shortcut.
 struct DeviceSheetView: View {
-    let bean: BeanBLEManager
-    let isPaired: Bool
-    let isOffline: Bool
+    let vm: WorkspaceViewModel
+    private var bean: BeanBLEManager { vm.bean }
+    private var isPaired: Bool { vm.isPaired }
+    private var isOffline: Bool { vm.isOffline }
     let onOpenSettings: () -> Void
     let onOpenOnboarding: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -17,16 +18,31 @@ struct DeviceSheetView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    statusHeader
-                    if connected { batteryCards }
-                    if !bean.candidates.isEmpty { candidateList }
-                    modeSelector
+                    if bean.released {
+                        BLEHandoverCard(bean: bean, showSettings: true)
+                    } else {
+                        statusHeader
+                        if connected { batteryCards }
+                        if !bean.candidates.isEmpty { candidateList }
+                    }
+                    if isPaired { CaptureModePicker(vm: vm) }
+                    if bean.minutesStore.routing.destination == .frankAI { modeSelector }
+                    if !bean.released { BLEHandoverCard(bean: bean, showSettings: true) }
                     quickLinks
                 }
                 .padding(.horizontal, VibeSpace.pageHorizontal)
                 .padding(.vertical, 16)
             }
             .background(VibeColor.canvas.ignoresSafeArea())
+            .overlay(alignment: .bottom) {
+                if let banner = vm.bannerMessage {
+                    Text(banner)
+                        .font(VibeType.caption).foregroundStyle(VibeColor.toastForeground)
+                        .padding(12).background(RoundedRectangle(cornerRadius: 16).fill(VibeColor.toastBackground))
+                        .padding(.horizontal, VibeSpace.pageHorizontal).padding(.bottom, 12)
+                        .allowsHitTesting(false)
+                }
+            }
             .navigationTitle("我的录音豆")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -45,7 +61,7 @@ struct DeviceSheetView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     BeanGlyph(
-                        state: connected ? (machine.recording == nil ? .ready : .recording) : (bean.scanning || machine.connection == .connecting ? .connecting : .disconnected),
+                        state: connected ? (bean.isRecording ? .recording : .ready) : (bean.scanning || machine.connection == .connecting ? .connecting : .disconnected),
                         size: 28
                     )
                     VStack(alignment: .leading, spacing: 3) {
@@ -144,7 +160,7 @@ struct DeviceSheetView: View {
 
     private var modeSelector: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("按下录音豆后的默认用途")
+            Text("控 AI 的录音用途")
                 .font(VibeType.sectionEyebrow)
                 .foregroundStyle(VibeColor.inkSecondary)
             VibeSurfaceCard {
@@ -153,11 +169,14 @@ struct DeviceSheetView: View {
                         get: { machine.mode },
                         set: { value in
                             VibeFeedback.lightImpact()
-                            try? bean.store.update { $0.mode = value }
+                            do {
+                                try bean.store.update { $0.mode = value }
+                                bean.routingChanged()
+                            } catch { vm.showBanner("切换未保存，请检查手机存储空间后重试") }
                         }
                     )) {
                         Text("交给 Frank").tag(BeanMode.command)
-                        Text("只做记录").tag(BeanMode.note)
+                        Text("只做本地记录").tag(BeanMode.note)
                     }
                     .pickerStyle(.segmented)
                     .disabled(machine.recording != nil)
@@ -220,6 +239,7 @@ struct DeviceSheetView: View {
     private var headerTitle: String {
         if bean.scanning { return "正在查找录音豆" }
         if !bean.candidates.isEmpty { return "请确认你的录音豆" }
+        if connected, let rec = bean.minutesStore.machine.recording { return rec.paused ? "录音已暂停" : "正在录音" }
         if connected, let rec = machine.recording { return rec.paused ? "录音已暂停" : "正在录音" }
         if machine.connection == .connecting { return "正在连接录音豆" }
         return connected ? "录音豆已就绪" : "录音豆未连接"

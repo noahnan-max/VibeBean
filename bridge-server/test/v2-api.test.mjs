@@ -185,7 +185,7 @@ test('unconfigured workbench keeps home, search and detail read-only with separa
   const caps = await get(bridge, 'capabilities');
   assert.deepEqual(caps.body, { ok: true, service: 'frank-bean-bridge', adapter: 'dry_run', apiVersion: 'v2',
     scopes: ['read_work', 'dispatch_voice', 'operate_tasks'], deviceId: device.deviceId, serverTime: new Date(now).toISOString(),
-    features: { unifiedRead: true, taskActions: false, quickDispatch: false, desktopFeed: true } });
+    features: { unifiedRead: true, taskActions: false, quickDispatch: false, desktopFeed: true, feishuMinutes: true } });
   const { body: home } = await get(bridge, 'home');
   safe(home);
   assert.deepEqual(home.counts, { decision: 1, active: 1, waiting: 0, parked: 1, completed: 0, needsCheckCommands: 0 });

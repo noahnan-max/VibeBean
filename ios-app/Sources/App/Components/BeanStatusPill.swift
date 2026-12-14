@@ -15,7 +15,11 @@ struct BeanStatusPill: View {
             action()
         } label: {
             HStack(spacing: 7) {
-                BeanGlyph(state: visualState, size: 15)
+                if bean.released {
+                    Circle().fill(VibeColor.decisionInk).frame(width: 8, height: 8)
+                } else {
+                    BeanGlyph(state: visualState, size: 15)
+                }
                 Text(labelText)
                     .font(VibeType.caption)
                     .monospacedDigit()
@@ -38,6 +42,10 @@ struct BeanStatusPill: View {
     }
 
     private var visualState: BeanVisualState {
+        if bean.released { return .attention }
+        if machine.connection == .ready, let rec = bean.minutesStore.machine.recording {
+            return rec.paused ? .paused : .recording
+        }
         if machine.connection == .ready, let rec = machine.recording {
             return rec.paused ? .paused : .recording
         }
@@ -51,6 +59,10 @@ struct BeanStatusPill: View {
     }
 
     private var labelText: String {
+        if bean.released { return "已让出" }
+        if machine.connection == .ready, let rec = bean.minutesStore.machine.recording {
+            return rec.paused ? "已暂停" : "录音中"
+        }
         if machine.connection == .ready, let rec = machine.recording {
             return rec.paused ? "已暂停" : "录音中"
         }
@@ -80,41 +92,27 @@ struct BeanStatusPill: View {
 
 /// Live recording hero card using Double-Bezel obsidian hardware finish & honest elapsed timer.
 struct LiveRecordingBezelCard: View {
-    let recording: BeanCommand
-    let mode: BeanMode
+    let recordedAt: Date
+    let paused: Bool
+    let mode: BeanMode?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
-            let elapsed = max(0, Int(context.date.timeIntervalSince(recording.recordedAt)))
+            let elapsed = max(0, Int(context.date.timeIntervalSince(recordedAt)))
             DoubleBezelCard(darkObsidian: true) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        if recording.paused {
-                            Image(systemName: "pause.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(VibeColor.obsidianMuted)
-                        } else {
-                            BreathingDot(color: VibeColor.recordingInk, size: 8)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            timer(elapsed)
+                            Spacer(minLength: 0)
+                            modeLabel
                         }
-                        Text(recording.paused ? "已暂停" : "正在录音")
-                            .font(VibeType.itemTitle)
-                            .foregroundStyle(VibeColor.obsidianInk)
-                        Text(Self.formatElapsed(elapsed))
-                            .font(VibeType.itemTitle)
-                            .monospacedDigit()
-                            .foregroundStyle(VibeColor.obsidianInk.opacity(0.9))
-                        Spacer(minLength: 8)
-                        Text(mode == .command ? "交给 Frank" : "只做记录")
-                            .font(VibeType.micro)
-                            .foregroundStyle(VibeColor.obsidianInk.opacity(0.85))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.white.opacity(0.12))
-                            )
+                        VStack(alignment: .leading, spacing: 8) {
+                            timer(elapsed)
+                            modeLabel
+                        }
                     }
-                    Text(recording.paused
+                    Text(paused
                          ? "录音已暂停，继续或按停后将自动取回完整音频。"
                          : "说完再按一下录音豆即可自动取回，期间无需操作手机。")
                         .font(VibeType.caption)
@@ -124,9 +122,30 @@ struct LiveRecordingBezelCard: View {
         }
     }
 
-    private static func formatElapsed(_ seconds: Int) -> String {
-        let mins = seconds / 60
-        let secs = seconds % 60
-        return String(format: "%02d:%02d", mins, secs)
+    private func timer(_ elapsed: Int) -> some View {
+        HStack(spacing: 8) {
+            if paused {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(VibeColor.obsidianMuted)
+            } else {
+                BreathingDot(color: VibeColor.recordingInk, size: 8)
+            }
+            Text(paused ? "已暂停" : "正在录音")
+            Text(RecordingTime.format(elapsed, includeHours: mode == nil)).monospacedDigit()
+        }
+        .font(VibeType.itemTitle)
+        .foregroundStyle(VibeColor.obsidianInk)
+        .fixedSize()
+    }
+
+    private var modeLabel: some View {
+        Text(mode == nil ? "飞书妙记 · 不限时" : mode == .command ? "交给 Frank" : "只做记录")
+            .font(VibeType.micro)
+            .foregroundStyle(VibeColor.obsidianInk.opacity(0.85))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.12)))
+            .fixedSize()
     }
 }

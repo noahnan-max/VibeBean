@@ -734,3 +734,75 @@ test('transient status poll errors retry without re-submitting research, and per
   await assert.rejects(brokenAdapter('查一下明天的日程'), { code: 'VOICE_REQUEST_FAILED' });
   assert.equal(broken.calls.filter(c => c.route.endsWith('/research')).length, 1);
 });
+
+test('Frank restart cancellation silently retries once with a fresh session and caps repeated interruptions', async t => {
+  // 1. Mid-query restart: transient disconnect followed by cancelled(errorCode=null) -> silent single retry succeeds.
+  const base = mockVoice();
+  let statusCalls = 0;
+  const restartFetch = async (url, req) => {
+    const pathname = new URL(url).pathname;
+    if (pathname === '/api/voice/research/status') {
+      statusCalls++;
+      if (statusCalls === 1) throw new TypeError('fetch failed');
+      if (statusCalls === 2) {
+        const body = JSON.parse(req.body);
+        return Response.json({
+          ok: true, sessionId: body.sessionId, jobId: body.jobId, status: 'cancelled',
+          audienceTier: 'owner_private_voice', audienceRevision: 2, revocationEpoch: 1,
+          errorCode: null,
+        });
+      }
+    }
+    return base.options.fetchImpl(url, req);
+  };
+  const adapter = createAdapter(liveConfig, { ...base.options, fetchImpl: restartFetch });
+  assert.equal((await adapter('帮我查一下今天下午的日程')).reply, '明天上午十点有周会。');
+  assert.deepEqual(base.calls.filter(c => c.route.endsWith('/research')).map(c => c.payload.sessionId),
+    ['session-1', 'session-2']);
+
+  // 2. Repeated restart interruptions cap at 1 retry and surface VOICE_JOB_INTERRUPTED on an orange retryable card.
+  const persistent = mockVoice({ override: { status: 'cancelled', errorCode: null } });
+  const sent = [];
+  const bridge = fixture(t, { config: liveConfig, voice: persistent.options, runLark: mockLark(sent) });
+  await upload(bridge);
+  await bridge.worker.idle();
+  assert.equal(persistent.calls.filter(c => c.route.endsWith('/research')).length, 2);
+  const row = (await signed(bridge, 'GET', path)).body;
+  assert.equal(row.status, 'failed');
+  assert.equal(row.errorCode, 'VOICE_JOB_INTERRUPTED');
+  assert.match(sent[1].text, /Frank 刚重启刷新导致本次查询中断/);
+
+  // 3. Explicit/empty-string errorCodes on cancelled and revoked jobs NEVER retry (including forged VOICE_JOB_INTERRUPTED).
+  for (const override of [
+    { status: 'cancelled', errorCode: 'VOICE_RESEARCH_BLOCKED' },
+    { status: 'cancelled', errorCode: 'VOICE_JOB_INTERRUPTED' },
+    { status: 'cancelled', errorCode: '' },
+    { status: 'revoked', errorCode: 'VOICE_JOB_INTERRUPTED' },
+    { status: 'revoked' },
+  ]) {
+    const mock = mockVoice({ override });
+    const expectedCode = typeof override.errorCode === 'string' && /^VOICE_[A-Z0-9_]{2,48}$/.test(override.errorCode)
+      ? override.errorCode
+      : 'VOICE_JOB_UNAVAILABLE';
+    await assert.rejects(createAdapter(liveConfig, mock.options)('查日程'), { code: expectedCode });
+    assert.equal(mock.calls.filter(c => c.route.endsWith('/research')).length, 1);
+  }
+
+  // 4. Aborted caller signal NEVER retries on restart cancellation.
+  const abortMock = mockVoice();
+  const controller = new AbortController();
+  const abortFetch = async (url, req) => {
+    if (new URL(url).pathname === '/api/voice/research/status') {
+      controller.abort();
+      const body = JSON.parse(req.body);
+      return Response.json({
+        ok: true, sessionId: body.sessionId, jobId: body.jobId, status: 'cancelled',
+        audienceTier: 'owner_private_voice', audienceRevision: 2, revocationEpoch: 1,
+        errorCode: null,
+      });
+    }
+    return abortMock.options.fetchImpl(url, req);
+  };
+  await assert.rejects(createAdapter(liveConfig, { ...abortMock.options, fetchImpl: abortFetch })('查日程', controller.signal));
+  assert.equal(abortMock.calls.filter(c => c.route.endsWith('/research')).length, 1);
+});

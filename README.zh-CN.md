@@ -38,6 +38,9 @@ flowchart LR
 
 | 模块 | 使用体验与工程特性 |
 |---|---|
+| **首页一键双模切换** | 首页顶部一键在 **⚡ 控 AI**（离线 Whisper 秒回交互卡片）与 **🎙️ 飞书妙记**（不限时长全天候录音）之间切换；开录瞬间锁定目的地与用途，录中切换绝不串流。 |
+| **全天候不限时飞书妙记** | 支持蓝牙 `FrameSpool` 断点续传、磁盘流式 Ogg Opus 校验与流式 SHA-256（整文件不进内存）、后台 `2 MiB` 分块续传、RFC 7845 无损均分（单段 ≤ 5.5 小时、零采样丢失）、飞书云盘/妙记幂等上传与重点标记保留。 |
+| **设备面板蓝牙让权** | 支持一键临时释放蓝牙给官方 App（用于固件升级或实时字幕），持久化压制后台自动回连，让权前提示设备离线录音数，录音中自动拦截防丢录。 |
 | **无感硬件采集** | 基于 `OpenBeanKit` 实现后台蓝牙重连、加密录音自动拉取、SHA-256 完整性校验、断网两阶段可靠上传，支持「交给助理 / 仅存记录」双模式。 |
 | **三标签极简工作台** | **此刻**（顶部录音豆状态 + 待拍板一键办结/暂缓 + 底部文字/听写随时交办）、**任务**（四维阶段透明呈现、推进时间线与权威操作面板）、**录音**（全文检索 + 纯记录一键转交助理）。 |
 | **手机端权威操作闭环** | 完整支持 10 项带版本锁的权威操作（办结、忽略、恢复、暂缓、处理请示、取消请示、补充说明、停止执行、重新尝试），内置 **5 秒撤销条**、完整录音全文一键引用补充、网络抖动先核对原结果防重复发卡。 |
@@ -55,11 +58,11 @@ VibeBean/
 ├── bridge-server/                # Node.js 24 + SQLite WAL + Python 离线转写与只读投影
 │   ├── src/                      # 服务路由、V1/V2 签名鉴权、风险护栏、权威操作、飞书卡片
 │   ├── python/                   # 离线 faster-whisper 转写器与 SQLite 只读投影器
-│   └── test/                     # 145 项 Node 测试 + 25 项 Python 测试
+│   └── test/                     # 197 项 Node 测试 + 25 项 Python 测试
 ├── ios-app/                      # 原生 SwiftUI iOS 应用与 SwiftPM 核心库
-│   ├── Sources/FrankBeanCore/    # 签名器、V2 客户端、离线缓存、状态机与白话文案映射
-│   ├── Sources/App/              # VibeBean 视觉系统、三标签主界面、BLE 管理与应用图标
-│   ├── Tests/FrankBeanCoreTests/ # 101 项 Swift 单元测试
+│   ├── Sources/FrankBeanCore/    # 签名器、V2 与妙记客户端、离线缓存、状态机与白话文案映射
+│   ├── Sources/App/              # VibeBean 视觉系统、三标签主界面、BLE 调度、分块上传与应用图标
+│   ├── Tests/FrankBeanCoreTests/ # 123 项 Swift 单元测试
 │   ├── project.yml               # XcodeGen 工程描述文件
 │   └── scripts/                  # 无签名编译与真机安装脚本
 └── docs/v2-plan/                 # 交互设计蓝图、数据治理文档、API v2 冻结协议与交互原型
@@ -90,7 +93,7 @@ iOS 目标依赖同级目录的 [`OpenBeanKit`](https://github.com/imraywang/ope
 # 在仓库根目录拉取 OpenBean 硬件驱动层
 git clone https://github.com/imraywang/openbean.git openbean
 
-# 运行 Swift 核心层测试（101 项）
+# 运行 Swift 核心层测试（123 项）
 cd ios-app
 swift test
 
@@ -116,10 +119,10 @@ DEVICE_ID=<你的iPhone-UDID> DEVELOPMENT_TEAM=<你的Apple团队ID> \
 
 本次开源发布快照全栈验证结果：
 
-- **桥接服务端（Node.js）**：`145 / 145` 全部通过
+- **桥接服务端（Node.js）**：`197 / 197` 全部通过
 - **离线转写与只读投影（Python）**：`25 / 25` 全部通过
-- **iOS 核心库（SwiftPM）**：`101 / 101` 全部通过
-- **iOS 应用编译（`xcodebuild generic/platform=iOS`）**：`** BUILD SUCCEEDED **`
+- **iOS 核心库（SwiftPM）**：`123 / 123` 全部通过
+- **iOS 应用编译（`xcodebuild -configuration Release generic/platform=iOS`）**：`** BUILD SUCCEEDED **`
 
 ---
 

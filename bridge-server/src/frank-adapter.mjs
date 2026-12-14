@@ -6,6 +6,7 @@ import { classifyRisk, confirmationPrompt } from './risk-guard.mjs';
 const BASE = 'http://127.0.0.1:3094';
 const OWNER = 'owner_private_voice';
 const sessionErrors = new Set(['VOICE_SESSION_INACTIVE', 'VOICE_SESSION_NOT_FOUND', 'VOICE_SESSION_EXPIRED']);
+const RESTART_INTERRUPTED = Symbol('restart_interrupted');
 const hmac = (key, data) => createHmac('sha256', key).update(data, 'utf8').digest('hex');
 const expires = value => typeof value === 'number' ? value : Date.parse(value);
 const validId = value => typeof value === 'string' && value.length > 0 && value.length <= 512;
@@ -106,6 +107,11 @@ function voiceBridge({ transportSecret, voiceBridgeSecret, fetchImpl = fetch, no
         return answer.trim();
       }
       if (!['queued', 'running'].includes(result.status)) {
+        if (result.status === 'cancelled' && result.errorCode == null) {
+          const interrupted = new BridgeError('VOICE_JOB_INTERRUPTED');
+          interrupted[RESTART_INTERRUPTED] = true;
+          throw interrupted;
+        }
         const code = typeof result.errorCode === 'string' && /^VOICE_[A-Z0-9_]{2,48}$/.test(result.errorCode)
           ? result.errorCode
           : 'VOICE_JOB_UNAVAILABLE';
@@ -124,9 +130,13 @@ function voiceBridge({ transportSecret, voiceBridgeSecret, fetchImpl = fetch, no
         if (!session || expires(session.expiresAt) <= now() + 5000) session = await open(signal, assertAuthorized);
         return await research(session, text, signal, assertAuthorized);
       } catch (error) {
+        if (signal.aborted) throw error;
         if (error instanceof BridgeError && (error.code === 'VOICE_RESEARCH_BUSY' || error.status === 401 || error.status === 403)) throw error;
         session = undefined;
-        if (attempt || !(error instanceof BridgeError) || !sessionErrors.has(error.code)) throw error;
+        const restarted = error instanceof BridgeError && error[RESTART_INTERRUPTED] === true;
+        if (attempt || !(error instanceof BridgeError) || (!sessionErrors.has(error.code) && !restarted)) throw error;
+        assertAuthorized();
+        if (restarted) await sleep(Math.min(pollMs, 1000), undefined, { signal });
       }
     }
   }

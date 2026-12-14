@@ -105,13 +105,13 @@ struct AppShell: View {
             } else if let banner = vm.bannerMessage {
                 Text(banner)
                     .font(VibeType.caption)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(VibeColor.toastForeground)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(VibeColor.toastBackground)
-                    )
+                    .background(RoundedRectangle(cornerRadius: 18).fill(VibeColor.toastBackground))
+                    .padding(.horizontal, VibeSpace.pageHorizontal)
                     .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -120,9 +120,7 @@ struct AppShell: View {
         .animation(VibeMotion.snappy, value: vm.undoToast)
         .sheet(isPresented: $showDeviceSheet) {
             DeviceSheetView(
-                bean: vm.bean,
-                isPaired: vm.isPaired,
-                isOffline: vm.isOffline,
+                vm: vm,
                 onOpenSettings: { showSettingsSheet = true },
                 onOpenOnboarding: { showOnboardingSheet = true }
             )

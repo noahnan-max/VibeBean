@@ -661,6 +661,25 @@ public struct CapabilitiesResponse: Codable, Sendable, Equatable {
         public let taskActions: Bool
         public let quickDispatch: Bool
         public let desktopFeed: Bool
+        public let feishuMinutes: Bool
+
+        public init(unifiedRead: Bool, taskActions: Bool, quickDispatch: Bool, desktopFeed: Bool,
+                    feishuMinutes: Bool = false) {
+            self.unifiedRead = unifiedRead
+            self.taskActions = taskActions
+            self.quickDispatch = quickDispatch
+            self.desktopFeed = desktopFeed
+            self.feishuMinutes = feishuMinutes
+        }
+
+        public init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            unifiedRead = try fields.decode(Bool.self, forKey: .unifiedRead)
+            taskActions = try fields.decode(Bool.self, forKey: .taskActions)
+            quickDispatch = try fields.decode(Bool.self, forKey: .quickDispatch)
+            desktopFeed = try fields.decode(Bool.self, forKey: .desktopFeed)
+            feishuMinutes = try fields.decodeIfPresent(Bool.self, forKey: .feishuMinutes) ?? false
+        }
     }
 
     public let ok: Bool

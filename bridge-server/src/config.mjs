@@ -8,6 +8,8 @@ export const HOST = '127.0.0.1';
 export const PORT = 3196;
 export const MAX_BODY = 10 * 1024 * 1024;
 export const MAX_JSON = 256 * 1024;
+export const MAX_MINUTES_CHUNK = 2 * 1024 * 1024;
+export const MAX_MINUTES_SEGMENT_SEC = 21_540;
 export const DEFAULT_SCOPES = Object.freeze(['read_work', 'dispatch_voice', 'operate_tasks']);
 export const DEVICE_SCOPES = DEFAULT_SCOPES;
 export const DEVICE_ID = /^[a-zA-Z0-9._-]{3,64}$/;
@@ -76,6 +78,8 @@ export function validateOwnerDM({ profile, ownerAudienceId, ownerActorId, expect
 export function validateConfig(input) {
   const config = {
     host: HOST, port: PORT, adapter: 'voice_bridge', feishuUserDmEnabled: false,
+    minutesUploadEnabled: true, minutesDeliveryEnabled: true,
+    minutesMaxWorkBytes: 8 * 1024 ** 3, minutesMinFreeBytes: 15 * 1024 ** 3, minutesSegmentMaxSec: 19_800,
     maxCommandAgeSeconds: 7200, initialPrompt: INITIAL_PROMPT,
     pythonPath: join(frankHome, 'asr-venv/bin/python'),
     modelPath: join(frankHome, 'models/faster-whisper-base'),
@@ -87,6 +91,10 @@ export function validateConfig(input) {
   if (config.adapter === 'feishu_user_dm' && config.feishuUserDmEnabled !== true)
     throw new BridgeError('USER_DM_DISABLED');
   if (config.adapter !== 'dry_run') validateOwnerDM(config);
+  if (typeof config.minutesUploadEnabled !== 'boolean' || typeof config.minutesDeliveryEnabled !== 'boolean' ||
+      config.minutesSegmentMaxSec > MAX_MINUTES_SEGMENT_SEC ||
+      [config.minutesMaxWorkBytes, config.minutesMinFreeBytes, config.minutesSegmentMaxSec]
+        .some(n => !Number.isSafeInteger(n) || n <= 0)) throw new BridgeError('INVALID_CONFIG');
   if (!Number.isSafeInteger(config.maxCommandAgeSeconds) || config.maxCommandAgeSeconds <= 0 ||
       !isAbsolute(config.modelPath) || !isAbsolute(config.pythonPath) ||
       typeof config.initialPrompt !== 'string' || Buffer.byteLength(config.initialPrompt) > 2048)

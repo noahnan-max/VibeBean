@@ -74,6 +74,7 @@ export function failureMessage(code) {
   switch (code) {
     case 'COMMAND_EXPIRED': return '这条语音指令已超过有效处理时间，请重新录音再问。';
     case 'QUERY_INTERRUPTED': return '服务刚重启，上次查询已中断，点「重新查最新」可重新查询。';
+    case 'VOICE_JOB_INTERRUPTED': return 'Frank 刚重启刷新导致本次查询中断，点「重新查最新」即可重新获取。';
     case 'CARD_PATCH_FAILED': return '本次回复未能刷新到卡片，点「重新查最新」可重新获取。';
     case 'VOICE_TIMEOUT':
     case 'VOICE_RESEARCH_TIMEOUT': return '这次查询超时了，请稍后再试。';
@@ -654,4 +655,72 @@ export function buildBeanCard({ kind = 'reply', transcript = '', reply = '', ris
     if (json) return { card, json };
   }
   return null;
+}
+
+export function isMinutesLink(url) {
+  return typeof url === 'string' && url.length <= 2048 &&
+    /^https:\/\/(?:[a-z0-9-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\/minutes\/[a-z0-9_-]+\/?(?:[?#][^\s\\]*)?$/i.test(url) &&
+    URL.canParse(url);
+}
+
+export function minutesTime(recordedAt) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(recordedAt);
+  const { year, month, day, hour, minute } = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return `${year}-${month}-${day} ${hour}:${minute}`;
+}
+
+function minutesDuration(ms) {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds / 60) % 60;
+  return [hours && hours + ' 小时', minutes && minutes + ' 分', seconds % 60 && seconds % 60 + ' 秒']
+    .filter(Boolean).join(' ');
+}
+
+const partLabels = {
+  pending: '等待上传', drive_uploading: '上传中', drive_uploaded: '已上传', minutes_creating: '提交中',
+  minutes_created: '已提交', minutes_ready: '已生成', unknown: '待核对', failed: '提交失败',
+};
+
+export function buildMinutesCard({ recordedAt, durationMs, marks = [], segments, errorCode }) {
+  const quota = errorCode === 'MINUTES_QUOTA_EXCEEDED' ||
+    segments.some(p => p.errorCode === 'MINUTES_QUOTA_EXCEEDED');
+  const attention = quota || !!errorCode || segments.some(p => ['unknown', 'failed'].includes(p.state));
+  const ready = segments.length && segments.every(p => p.state === 'minutes_ready');
+  const submitted = segments.filter(p => ['minutes_created', 'minutes_ready'].includes(p.state)).length;
+  const note = quota ? '额度已用尽，已停止提交后续分段' :
+    errorCode === 'CANCELLED' && !submitted ? '已取消提交' :
+    errorCode === 'CANCELLED' && submitted < segments.length ? `已提交 ${submitted} / ${segments.length} 段，其余分段已取消` :
+    attention && submitted < segments.length ? '部分分段待核对' :
+    ready ? '飞书妙记已生成' : submitted === segments.length ? '已提交，飞书妙记生成中' :
+    `已提交 ${submitted} / ${segments.length} 段，后续进度会在这里更新`;
+  const summary = [minutesDuration(durationMs), `共 ${segments.length} 段`];
+  if (marks.length) summary.push(`${marks.length} 处重点标记`);
+  const card = {
+    schema: '2.0',
+    config: { update_multi: true, enable_forward: false, width_mode: 'default', style: BEAN_CARD_STYLE,
+      summary: { content: '录音豆妙记｜' + note } },
+    header: { title: plain('录音豆妙记'), subtitle: plain(minutesTime(recordedAt) + '（北京时间）'),
+      template: attention ? 'orange' : 'grey' },
+    body: { direction: 'vertical', padding: '12px 16px 18px 16px', vertical_spacing: '8px', elements: [] },
+  };
+  // A single message has a finite budget. Keep the summary and status even for exceptionally long recordings.
+  let limit = Math.min(segments.length, 88);
+  for (;;) {
+    const elements = [divText(summary.join('  ·  '))];
+    for (const p of segments.slice(0, limit)) {
+      const label = p.errorCode === 'CANCELLED' ? '已取消' : p.errorCode === 'MINUTES_QUOTA_EXCEEDED'
+        ? '额度已用尽' : attention && p.state === 'pending' ? '未提交' : partLabels[p.state];
+      elements.push(divText(`第 ${p.partNo} 段  ·  ${minutesDuration(p.durationMs)}  ·  ${label}`));
+      if (isMinutesLink(p.minuteUrl)) elements.push(openUrl('打开妙记', p.minuteUrl));
+    }
+    if (limit < segments.length)
+      elements.push(divText(`另有 ${segments.length - limit} 段，完整进度请在录音详情中查看`, 'caption', 'j-muted'));
+    elements.push(divText(note, 'normal', attention ? 'j-orange' : 'j-muted'));
+    card.body.elements = elements;
+    const json = serializeIfWithinBudget(card);
+    if (json) return { card, json };
+    if (!limit) return null;
+    limit--;
+  }
 }

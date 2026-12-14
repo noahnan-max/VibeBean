@@ -12,11 +12,12 @@ struct RecordingsView: View {
     @State private var cancelling: BeanCommand?
 
     enum VoiceFilter: String, CaseIterable, Identifiable {
-        case all, command, note, needsCheck
+        case all, minutes, command, note, needsCheck
         var id: String { rawValue }
         var title: String {
             switch self {
             case .all: "全部"
+            case .minutes: "飞书妙记"
             case .command: "交给 Frank"
             case .note: "只做记录"
             case .needsCheck: "待核对"
@@ -25,32 +26,47 @@ struct RecordingsView: View {
     }
 
     private enum RecordingRowModel: Identifiable {
+        case minutes(MinutesRecording)
         case local(BeanCommand)
         case remote(VoiceCommandSummary)
 
         var id: String {
             switch self {
+            case .minutes(let row): "minutes-" + row.id.uuidString
             case .local(let row): row.id.uuidString.lowercased()
             case .remote(let cmd): cmd.commandId.lowercased()
             }
         }
 
-        var mode: BeanMode {
+        var mode: BeanMode? {
             switch self {
+            case .minutes: nil
             case .local(let row): row.mode
             case .remote(let cmd): cmd.mode
             }
         }
 
-        var status: DisplayStatus {
+        var needsCheck: Bool {
             switch self {
-            case .local(let row): DisplayMapper.command(row)
-            case .remote(let cmd): DisplayMapper.command(cmd)
+            case .minutes(let row): [.partial, .needsReview, .failed].contains(row.state)
+            case .local(let row): DisplayMapper.command(row).tone == .attention
+            case .remote(let cmd): DisplayMapper.command(cmd).tone == .attention
+            }
+        }
+
+        var recordedAt: Date {
+            switch self {
+            case .local(let row): return row.recordedAt
+            case .minutes(let row): return row.recordedAt
+            case .remote(let cmd):
+                return (try? Date(cmd.recordedAt, strategy: .iso8601.time(includingFractionalSeconds: true)))
+                    ?? (try? Date(cmd.recordedAt, strategy: .iso8601)) ?? .distantPast
             }
         }
 
         var searchableText: String {
             switch self {
+            case .minutes(let row): "飞书妙记 " + row.recordedAt.formatted(date: .numeric, time: .shortened)
             case .local(let row): (row.transcriptPreview ?? "") + " " + (row.replyPreview ?? "")
             case .remote(let cmd): (cmd.transcriptPreview ?? "") + " " + (cmd.replyPreview ?? "")
             }
@@ -80,13 +96,19 @@ struct RecordingsView: View {
             }
         }
 
+        let minutes = vm.bean.minutesStore.machine.recordings
+        if !minutes.isEmpty {
+            combined += minutes.map(RecordingRowModel.minutes)
+            combined = combined.map { ($0, $0.recordedAt) }.sorted { $0.1 > $1.1 }.map(\.0)
+        }
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return combined.filter { item in
             let matchesFilter: Bool = switch filter {
             case .all: true
             case .command: item.mode == .command
             case .note: item.mode == .note
-            case .needsCheck: item.status.tone == .attention
+            case .minutes: item.mode == nil
+            case .needsCheck: item.needsCheck
             }
             guard matchesFilter else { return false }
             guard !needle.isEmpty else { return true }
@@ -151,7 +173,8 @@ struct RecordingsView: View {
                     }
                 }
 
-                if mergedRows.isEmpty {
+                let rows = mergedRows
+                if rows.isEmpty {
                     VibeSurfaceCard {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("还没有录音记录")
@@ -163,9 +186,10 @@ struct RecordingsView: View {
                         }
                     }
                 } else {
-                    VStack(spacing: 10) {
-                        ForEach(mergedRows) { row in
+                    LazyVStack(spacing: 10) {
+                        ForEach(rows) { row in
                             switch row {
+                            case .minutes(let item): MinutesRecordingCard(vm: vm, row: item)
                             case .local(let local): localCard(local)
                             case .remote(let remote): remoteCard(remote)
                             }
@@ -320,8 +344,7 @@ struct RecordingsView: View {
     }
 
     private static func formatDuration(_ ms: Int) -> String {
-        let sec = max(1, ms / 1000)
-        return String(format: "%02d:%02d", sec / 60, sec % 60)
+        RecordingTime.format(max(1, ms / 1000))
     }
 }
 

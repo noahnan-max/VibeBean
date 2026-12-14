@@ -29,14 +29,14 @@ function verifyRequest(headers, body, cardKey, now) {
   }
 }
 
-function validateEvent(event, config) {
+function validateEvent(event, config, deviceAllowed) {
   if (typeof event?.eventId !== 'string' || !event.eventId.trim() || event.eventId.length > 128 ||
       !isMessageId(event.messageId) ||
       typeof event.commandId !== 'string' || !/^[0-9a-fA-F-]{16,64}$/.test(event.commandId) ||
       typeof event.deviceId !== 'string' || !['refresh', 'create_todo'].includes(event.action))
     throw new BridgeError('INVALID_CARD_ACTION', 400);
   if (event.tenantKey !== config.expectedTenantKey || event.actorId !== config.ownerActorId ||
-      event.audienceId !== config.ownerAudienceId || !config.devices.some(d => d.deviceId === event.deviceId))
+      event.audienceId !== config.ownerAudienceId || !deviceAllowed(event.deviceId))
     throw new BridgeError('CARD_ACTION_FORBIDDEN', 403);
 }
 
@@ -46,7 +46,8 @@ function ack(content, card) {
   return result;
 }
 
-export function createCardActions({ config, transportSecret, store, currentBinding, adapter, deliver, secrets,
+export function createCardActions({ config, devices = new Map(config.devices.map(d => [d.deviceId, d.deviceSecret])),
+  transportSecret, store, currentBinding, adapter, deliver, secrets,
   now = Date.now, log, settleMs, retryDelaysMs, schedulePatchRecovery }) {
   const cardKey = typeof transportSecret === 'string' && transportSecret.length >= 40
     ? createHmac('sha256', transportSecret).update('frank.bean_card.v1').digest('hex') : null;
@@ -54,6 +55,8 @@ export function createCardActions({ config, transportSecret, store, currentBindi
   const pending = new Set();
   const controller = new AbortController();
   const { signal } = controller;
+  const deviceAllowed = deviceId => config.devices.some(d => d.deviceId === deviceId) ||
+    !!store.deviceGrant?.(deviceId, devices)?.scopes.includes('dispatch_voice');
 
   function checkHeaders(headers, trailers = {}) {
     if (forbidden.some(name => Object.hasOwn(headers, name) || Object.hasOwn(trailers, name)))
@@ -78,6 +81,7 @@ export function createCardActions({ config, transportSecret, store, currentBindi
     // Only internal recovery can patch a non-interactive notice. Ignore any kind supplied in a callback.
     const kind = operation === 'recovering' ? key.kind : 'reply';
     if (!record || record.messageId !== key.messageId || record.deliveryBinding !== currentBinding ||
+        !deviceAllowed(key.deviceId) ||
         record.kind !== kind || !commandAllowsCard(key, kind) || !['R0', 'R1', 'R2'].includes(record.riskLevel) ||
         classifyRisk(record.transcript).requiresConfirmation)
       throw new BridgeError('CARD_ACTION_FORBIDDEN', 403);
@@ -215,7 +219,7 @@ export function createCardActions({ config, transportSecret, store, currentBindi
     if (config.adapter !== 'voice_bridge' || !cardKey || signal.aborted) return;
     const state = stateFor(record);
     if (active.has(state.id) || !isMessageId(record.messageId) ||
-        !commandAllowsCard(record, record.kind) || !config.devices.some(d => d.deviceId === record.deviceId)) return;
+        !commandAllowsCard(record, record.kind) || !deviceAllowed(record.deviceId)) return;
     return schedule(record, state, 'recovering');
   }
 
@@ -233,7 +237,7 @@ export function createCardActions({ config, transportSecret, store, currentBindi
     checkHeaders(headers, trailers);
     if (body.length > CARD_ACTION_LIMIT) throw new BridgeError('REQUEST_TOO_LARGE', 413);
     const event = verifyRequest(headers, body, cardKey, now());
-    validateEvent(event, config);
+    validateEvent(event, config, deviceAllowed);
     const record = authorizedRecord(event, 'click');
     if (!record || now() - record.createdAt > CARD_WINDOW_MS) return ack('这张卡片已超过飞书 14 天可更新期限。');
 

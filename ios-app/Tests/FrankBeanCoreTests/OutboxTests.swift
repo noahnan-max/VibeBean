@@ -281,10 +281,10 @@ final class OutboxTests: XCTestCase {
         for address in ["http://example.com", "https://a/b", "https://a/foo/bar", "https://a/../x", "https://a/?key=x", "https://user@host", "file:///x"] {
             XCTAssertThrowsError(try Pairing(address: address, deviceId: "test-01", deviceSecret: secret))
         }
-        let prefixed = try Pairing(address: "https://noahnan.cloud/frank-bean/", deviceId: "test-01", deviceSecret: secret)
-        XCTAssertEqual(prefixed.baseURL.absoluteString, "https://noahnan.cloud/frank-bean")
-        XCTAssertEqual(try Pairing.health(address: "https://noahnan.cloud/frank-bean").url?.absoluteString,
-                       "https://noahnan.cloud/frank-bean/health")
+        let prefixed = try Pairing(address: "https://bridge.example.com/frank-bean/", deviceId: "test-01", deviceSecret: secret)
+        XCTAssertEqual(prefixed.baseURL.absoluteString, "https://bridge.example.com/frank-bean")
+        XCTAssertEqual(try Pairing.health(address: "https://bridge.example.com/frank-bean").url?.absoluteString,
+                       "https://bridge.example.com/frank-bean/health")
         XCTAssertThrowsError(try Pairing(address: "https://a", deviceId: "oops\n", deviceSecret: secret))
         XCTAssertThrowsError(try Pairing(address: "https://a", deviceId: "test-01", deviceSecret: secret.uppercased()))
     }

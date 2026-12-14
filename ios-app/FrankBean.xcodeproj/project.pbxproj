@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		02C231A743CB83006C8C0F42 /* MinutesUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B7B85BF3FF66748CBFA7B2 /* MinutesUploader.swift */; };
 		1C4F13B4496B38D0E00E367B /* RecordingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB9424DD91AD71DD93C6CBF /* RecordingsView.swift */; };
 		2700E70EA7EBC77692E10CB5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71C3145E989A4CA35041C9F4 /* Assets.xcassets */; };
 		2F7C0BC407450FF1698FA223 /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B8407D6C9D8E1CEF9EBE6D1 /* TasksView.swift */; };
@@ -28,6 +29,7 @@
 		B463812FB3C79A8F49D967DE /* WorkspaceViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF82F0272D38DB50A9E0EED4 /* WorkspaceViewModel.swift */; };
 		C1DAE17FD8BDB57E9CDD269F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10358DC4DE05D173139BDF4B /* ContentView.swift */; };
 		CBF49B076654D0DFCECDD2AC /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD64734933DDD3D91A4DC2C4 /* SettingsView.swift */; };
+		DFFD8A636B3964453E9BBC9D /* MinutesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386F567F4ACAA77DAB96D6FF /* MinutesViews.swift */; };
 		E3623EF2B4AF3FDFF8DB2B13 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 902C6F240AAB829474FB458C /* Feedback.swift */; };
 		E67BB5E86BD134A8C11C2730 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D28888119E415AB542745D12 /* KeychainStore.swift */; };
 /* End PBXBuildFile section */
@@ -37,6 +39,7 @@
 		1701FEA75309FF28B083AEDD /* QuickDispatchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickDispatchSheet.swift; sourceTree = "<group>"; };
 		2B8407D6C9D8E1CEF9EBE6D1 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		311F5B9CFDBF1DFDA2DFEB43 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		386F567F4ACAA77DAB96D6FF /* MinutesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinutesViews.swift; sourceTree = "<group>"; };
 		4AB25738C028852EDA9A7114 /* DeviceSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSheetView.swift; sourceTree = "<group>"; };
 		514A453833897C646637203E /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		5F1049EDAF9966261DDD0AAF /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -58,6 +61,7 @@
 		DF8004DA5E5591D6D2F4319A /* BeanStatusPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeanStatusPill.swift; sourceTree = "<group>"; };
 		EF82F0272D38DB50A9E0EED4 /* WorkspaceViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceViewModel.swift; sourceTree = "<group>"; };
 		F3DB9624660CF02DE8A277D7 /* NowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowView.swift; sourceTree = "<group>"; };
+		F4B7B85BF3FF66748CBFA7B2 /* MinutesUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinutesUploader.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -100,6 +104,7 @@
 				C8B090E71F8DC271064636F7 /* FrankBeanApp.swift */,
 				311F5B9CFDBF1DFDA2DFEB43 /* Info.plist */,
 				D28888119E415AB542745D12 /* KeychainStore.swift */,
+				F4B7B85BF3FF66748CBFA7B2 /* MinutesUploader.swift */,
 				BD64734933DDD3D91A4DC2C4 /* SettingsView.swift */,
 				8E279A2F4DAF3EE5C0F8338E /* TwoStageUploader.swift */,
 				EF82F0272D38DB50A9E0EED4 /* WorkspaceViewModel.swift */,
@@ -139,6 +144,7 @@
 			isa = PBXGroup;
 			children = (
 				DF8004DA5E5591D6D2F4319A /* BeanStatusPill.swift */,
+				386F567F4ACAA77DAB96D6FF /* MinutesViews.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -294,6 +300,8 @@
 				E3623EF2B4AF3FDFF8DB2B13 /* Feedback.swift in Sources */,
 				50E7C6438533887932B2D95F /* FrankBeanApp.swift in Sources */,
 				E67BB5E86BD134A8C11C2730 /* KeychainStore.swift in Sources */,
+				02C231A743CB83006C8C0F42 /* MinutesUploader.swift in Sources */,
+				DFFD8A636B3964453E9BBC9D /* MinutesViews.swift in Sources */,
 				3C1AF1DAAAFB969A7E3DF792 /* NowView.swift in Sources */,
 				8701671FB50374ED41EB8CA6 /* OnboardingView.swift in Sources */,
 				ABE01297C5203D3D75A42312 /* QRScannerView.swift in Sources */,

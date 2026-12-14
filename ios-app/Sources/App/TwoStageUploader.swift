@@ -393,20 +393,13 @@ final class TwoStageUploader {
                 dates.append(row.retryAt ?? now)
             }
         }
-        guard let next = dates.min() else {
-            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.retryIdentifier)
-            return
-        }
+        RetrySchedule.set(.frank, dates.min())
+        guard let next = dates.min() else { return }
         let delay = max(0.5, next.timeIntervalSince(now))
         timer = Task {
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             wake()
         }
-        let request = BGProcessingTaskRequest(identifier: Self.retryIdentifier)
-        request.requiresNetworkConnectivity = true
-        request.requiresExternalPower = false
-        request.earliestBeginDate = next
-        try? BGTaskScheduler.shared.submit(request)
     }
 
     func processPending() async {

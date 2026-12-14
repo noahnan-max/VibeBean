@@ -38,14 +38,18 @@ struct FrankBeanApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate, ObservableObject {
     @Published private(set) var bean: BeanBLEManager?
     @Published private(set) var workspace: WorkspaceViewModel?
+    private var frankUploader: TwoStageUploader?
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: TwoStageUploader.retryIdentifier, using: .main) { [weak self] job in
             MainActor.assumeIsolated {
                 let work = Task { @MainActor in
-                    guard let uploader = self?.bean?.uploader else { job.setTaskCompleted(success: false); return }
-                    await uploader.processPending()
+                    guard let uploader = self?.frankUploader else { job.setTaskCompleted(success: false); return }
+                    let minutesUploader = self?.bean?.minutesUploader
+                    async let frank: Void = uploader.processPending()
+                    async let minutes: Void? = minutesUploader?.processPending()
+                    _ = await (frank, minutes)
                     job.setTaskCompleted(success: !Task.isCancelled)
                 }
                 job.expirationHandler = { work.cancel() }
@@ -59,24 +63,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate, ObservableObject {
     func start() {
         if let bean {
             bean.uploader.wake()
+            bean.minutesUploader.wake()
             return
         }
         let directory = URL.applicationSupportDirectory.appending(path: "FrankBean", directoryHint: .isDirectory)
-        guard let store = try? OutboxStore(directory: directory) else { return }
-        let uploader = TwoStageUploader(store: store)
-        let manager = BeanBLEManager(store: store, uploader: uploader)
+        // Keep existing V1 transfers alive even when the separate routing index is locked.
+        // Never assume Bluetooth ownership or select a destination until that index is readable.
+        if frankUploader == nil, let store = try? OutboxStore(directory: directory) {
+            frankUploader = TwoStageUploader(store: store)
+            frankUploader?.start()
+        }
+        guard let uploader = frankUploader, let minutes = try? MinutesStore(deferChunkCleanup: true) else { return }
+        let minutesUploader = MinutesUploader(store: minutes, pairing: uploader.pairing)
+        let manager = BeanBLEManager(store: uploader.store, uploader: uploader,
+                                     minutesStore: minutes, minutesUploader: minutesUploader)
         bean = manager
         workspace = WorkspaceViewModel(bean: manager, directory: directory)
-        uploader.start()
+        minutesUploader.start()
     }
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) { start() }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
-        guard identifier == TwoStageUploader.identifier, let uploader = bean?.uploader
-        else { completionHandler(); return }
-        uploader.handleEvents(completionHandler)
+        if identifier == TwoStageUploader.identifier, let frankUploader {
+            frankUploader.handleEvents(completionHandler)
+        } else if identifier == MinutesUploader.identifier, let bean {
+            bean.minutesUploader.handleEvents(completionHandler)
+        } else { completionHandler() }
     }
 }
 

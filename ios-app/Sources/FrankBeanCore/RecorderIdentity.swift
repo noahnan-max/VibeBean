@@ -28,6 +28,10 @@ public struct RecorderIdentity: Codable, Equatable, Sendable {
     private let caseMAC: String?
     private let advertisedMAC: String?
 
+    public var recorderRef: String {
+        serialHash ?? HMACSigner.sha256(Data((caseMAC ?? id.uuidString).lowercased().utf8))
+    }
+
     public init(id: UUID, serial: String, caseMAC: String, advertisedMAC: String?) throws {
         let serial = serial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let address = caseMAC.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()

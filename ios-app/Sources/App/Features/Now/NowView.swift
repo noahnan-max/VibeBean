@@ -14,9 +14,26 @@ struct NowView: View {
 
     private var machine: CommandStateMachine { vm.bean.store.machine }
 
+    private var recentMinutes: MinutesRecording? {
+        let visible = vm.bean.minutesStore.machine.recordings.filter {
+            $0.issue != .pairingChanged && $0.boundGatewayKey == vm.currentGatewayKey && $0.state != .recording
+        }
+        if let active = visible.first(where: { [.waitingFileFinalized, .downloading, .verifying, .queued,
+                                               .uploading, .serverProcessing].contains($0.state) }) { return active }
+        guard let latest = visible.first, latest.state != .cancelled,
+              latest.recordedAt >= (machine.commands.first?.recordedAt ?? .distantPast) else { return nil }
+        return latest
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VibeSpace.sectionGap) {
+                if vm.bean.released {
+                    BLEHandoverCard(bean: vm.bean)
+                } else if vm.isPaired {
+                    CaptureModePicker(vm: vm)
+                }
+
                 if let notice = vm.coverageNotice {
                     coverageStrip(notice)
                 }
@@ -50,12 +67,19 @@ struct NowView: View {
                 if !vm.isPaired {
                     unpairedHeroCard
                 } else if let recording = machine.recording, machine.connection == .ready {
-                    LiveRecordingBezelCard(recording: recording, mode: machine.mode)
+                    LiveRecordingBezelCard(recordedAt: recording.recordedAt, paused: recording.paused, mode: recording.mode)
+                } else if let recording = vm.bean.minutesStore.machine.recording, machine.connection == .ready {
+                    LiveRecordingBezelCard(recordedAt: recording.recordedAt, paused: recording.paused, mode: nil)
+                } else if let minutes = recentMinutes {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("刚才").font(VibeType.sectionEyebrow).foregroundStyle(VibeColor.inkSecondary)
+                        MinutesRecordingCard(vm: vm, row: minutes)
+                    }
                 } else if let recent = latestVisibleVoice {
                     recentVoiceSection(recent)
                 }
 
-                if vm.bean.store.storageError {
+                if vm.bean.store.storageError || vm.bean.minutesStore.storageError {
                     VibeSurfaceCard(accentBorder: VibeColor.recordingInk.opacity(0.4)) {
                         Text("手机本地存储空间不足，已暂停写入。原录音仍安全保留在录音豆里。")
                             .font(VibeType.caption)

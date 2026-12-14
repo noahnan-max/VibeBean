@@ -20,7 +20,7 @@
 6. **复用已启用的 `frank-dsh` Voice Bridge**：本机实测 `http://127.0.0.1:3094/health` 已确认 `voiceBridge.enabled === true`，MVP 默认接入其安全的个人只读通道（`/api/voice/owner-grant` + `/api/voice/sessions` + `/api/voice/research` + `/api/voice/research/status`），并将结果回传至 Noah 与 Frank 的飞书私聊。
 
 ### 务实取舍（不采纳项与保留项）
-- **5G 远程通道保持传输无关（不锁死 Tailscale）**：Codex 倾向首选 Tailscale，但考虑到国内 iPhone 用户常驻代理 VPN（Shadowrocket/Surge/Stash）时与 Tailscale 存在 iOS 单 VPN 互斥冲突，本工程在应用层做好强 HMAC 鉴权与防重放，对远程通道保持标准 HTTPS URL 可配置。本地联调先走局域网；正式 5G 外网方案（Cloudflare Tunnel `bean.noahnan.cloud` vs Tailscale Serve）留待本地联调验收后由 Noah 拍板启用。
+- **5G 远程通道保持传输无关（不锁死 Tailscale）**：Codex 倾向首选 Tailscale，但考虑到国内 iPhone 用户常驻代理 VPN（Shadowrocket/Surge/Stash）时与 Tailscale 存在 iOS 单 VPN 互斥冲突，本工程在应用层做好强 HMAC 鉴权与防重放，对远程通道保持标准 HTTPS URL 可配置。本地联调先走局域网；正式 5G 外网方案（Cloudflare Tunnel `bean.example.com` vs Tailscale Serve）按部署环境自由切换。
 - **支持可插拔 Frank 适配层**：默认 `voice_bridge`（零风险安全只读 + 飞书私聊回传）；同时代码预留显式开关的 `feishu_user_dm` 适配器骨架（默认关闭，待后续实机单聊验证与安全护栏确认后再开启）。
 
 ---
@@ -81,6 +81,6 @@
 - **R3 / R4（高风险/审批拦截图层）**：命中裸审批口令（“同意 / 批准 / 通过 / 拒绝 / 驳回”）或涉及付款、转账、删数据、发外部消息、生产发布、改权限 → 绝不自动执行写操作，标为 `needs_confirmation`，在飞书私聊明确展示转写原文与风险提示，要求 Noah 在飞书内人工确认。
 
 ## 4. 不可逆/部署项（开发完本地验收后再请 Noah 确认）
-1. 正式 5G 远程通道选择（Cloudflare Tunnel `bean.noahnan.cloud` vs Tailscale Serve）。
+1. 正式 5G 远程通道选择（Cloudflare Tunnel `bean.example.com` vs Tailscale Serve）。
 2. 是否将 `frank-bean-bridge` 安装为 Mac mini 常驻 `LaunchAgent` 并指向真实 `frank-dsh` + 飞书私聊。
 3. 将编译签名的 `FrankBean.app` 安装到 Noah 的 `iPhone 15`（需手机在附近解锁信任一次）。

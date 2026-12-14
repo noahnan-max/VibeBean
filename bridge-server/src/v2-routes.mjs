@@ -137,7 +137,8 @@ function searchItems(view, { query, bucket, origin, offset, limit }) {
     hasMore: offset + limit < hits.length, sourceStatus, checkedAt };
 }
 
-export function createV2Routes({ config, devices, store, now, secrets, projector, workbench, adapter, createTodoCandidate }) {
+export function createV2Routes({ config, devices, store, now, secrets, projector, workbench, adapter, createTodoCandidate,
+  getMinutesRoutes }) {
   const project = createProjector(config, { dir: store.dir, now, projector });
   return async (req, body) => {
     const { method, headers } = req;
@@ -153,8 +154,12 @@ export function createV2Routes({ config, devices, store, now, secrets, projector
     const actionPath = /^POST \/v2\/items\/([^/]+)\/actions$/.exec(route)?.[1];
     const promoteId = /^POST \/v2\/commands\/([^/]+)\/promote$/.exec(route)?.[1];
     const quick = route === 'POST /v2/dispatch' || !!promoteId;
-    const scope = actionPath ? 'operate_tasks' : quick ? 'dispatch_voice' : 'read_work';
+    const minutes = path.startsWith('/v2/minutes/');
+    const scope = actionPath ? 'operate_tasks' : quick || (minutes && method !== 'GET') ? 'dispatch_voice' : 'read_work';
     const { deviceId, scopes } = authenticateV2({ method, path: req.url, headers, body }, devices, store, now(), scope);
+    const minutesRoutes = getMinutesRoutes?.();
+    if (minutes) return minutesRoutes({ method, path, headers, body, deviceId,
+      data: method === 'POST' ? jsonBody(headers, body) : undefined });
     const currentScopes = () => {
       const grant = store.deviceGrant(deviceId, devices);
       if (!grant?.scopes.includes(scope)) throw new BridgeError('UNVERIFIED_DEVICE', 401);
@@ -166,6 +171,7 @@ export function createV2Routes({ config, devices, store, now, secrets, projector
       return { ok: true, service, apiVersion: 'v2', adapter: config.adapter, deviceId: redact(deviceId, secrets), scopes,
         features: { unifiedRead: true, taskActions: canOperate(),
           quickDispatch: scopes.includes('dispatch_voice') && config.adapter === 'voice_bridge',
+          feishuMinutes: !!minutesRoutes && scopes.includes('dispatch_voice'),
           desktopFeed: !!config.localDesktopToken }, serverTime: iso(now()) };
     }
     const data = method === 'POST' ? jsonBody(headers, body) : {};

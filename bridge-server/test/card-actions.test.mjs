@@ -1074,3 +1074,27 @@ test('bridge close aborts and joins pending voice, owner lookup, task and patch 
     assert.deepEqual(logs, []);
   }
 });
+
+test('QR-paired devices in device_grants can use card actions and patch recovery until revoked', async t => {
+  const { bridge, patches, tasks } = setup(t);
+  const { ticket } = bridge.store.issuePairingTicket();
+  const paired = bridge.store.exchangePairingTicket(ticket);
+  const pairedDevice = { deviceId: paired.deviceId, deviceSecret: paired.deviceSecret };
+  await upload(bridge, command, { auth: pairedDevice });
+  await bridge.worker.idle();
+  assert.equal(patches.length, 1);
+
+  assert.equal((await post(bridge, { eventId: 'paired-refresh', deviceId: paired.deviceId, action: 'refresh' })).status, 200);
+  await bridge.cardActions.idle();
+  assert.equal(patches.length, 2);
+
+  assert.equal((await post(bridge, { eventId: 'paired-todo', deviceId: paired.deviceId, action: 'create_todo' })).status, 200);
+  await bridge.cardActions.idle();
+  assert.equal(tasks.length, 1);
+  assert.equal(patches.length, 3);
+
+  // Revoking the QR-paired device immediately blocks card actions and recovery.
+  bridge.store.db.prepare("UPDATE device_grants SET status='revoked', revokedAt=? WHERE deviceId=?")
+    .run(now, paired.deviceId);
+  assert.equal((await post(bridge, { eventId: 'paired-revoked', deviceId: paired.deviceId, action: 'refresh' })).status, 403);
+});
